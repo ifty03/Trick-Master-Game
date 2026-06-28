@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useUser } from "@clerk/expo";
 import { getSocket, joinLobby, joinRoomChannel, leaveRoomChannel } from "@/lib/socket";
 import { useAuthContext } from "@/context/AuthContext";
 
@@ -15,6 +16,8 @@ export function useGameSocket(
   handlers: Handlers
 ) {
   const { isSocketReady } = useAuthContext();
+  const { user } = useUser();
+  const userId = user?.id;
   const handlersRef = useRef(handlers);
 
   useEffect(() => {
@@ -45,7 +48,7 @@ export function useGameSocket(
 
     if (!roomId) return;
 
-    joinRoomChannel(roomId);
+    joinRoomChannel(roomId, userId);
 
     const onRoom = (payload: unknown) => handlersRef.current.onRoomUpdate?.(payload);
     const onPlayers = (players: unknown) => handlersRef.current.onRoomPlayers?.(players);
@@ -57,7 +60,7 @@ export function useGameSocket(
 
     const handleConnect = () => {
       console.log(`[useGameSocket] Room socket connected/reconnected, re-joining room: ${roomId}`);
-      joinRoomChannel(roomId);
+      joinRoomChannel(roomId, userId);
     };
     socket.on("connect", handleConnect);
 
@@ -69,6 +72,6 @@ export function useGameSocket(
       leaveRoomChannel(roomId);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope, roomId, isSocketReady]);
+  }, [scope, roomId, isSocketReady, userId]);
 }
 

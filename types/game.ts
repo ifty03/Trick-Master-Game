@@ -48,6 +48,11 @@ export interface GameState {
   current_trick: TrickCard[];
   scores: Record<string, number>;
   updated_at: string;
+  waiting_for_player: {
+    clerk_user_id: string;
+    username: string;
+    rejoin_deadline: string;
+  } | null;
 }
 
 export interface TrickCard {

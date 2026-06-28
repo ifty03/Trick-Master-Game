@@ -15,7 +15,7 @@ import {
   KeyboardAvoidingView,
   Image,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, useFocusEffect } from "expo-router";
 import { useAuth, useUser } from "@clerk/expo";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -52,6 +52,24 @@ export default function LobbyScreen() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [searching, setSearching] = useState(false);
+
+  const [activeGame, setActiveGame] = useState<{ room: { id: string; name: string; current_round: number; total_rounds: number } } | null>(null);
+
+  const fetchActiveGame = useCallback(async () => {
+    try {
+      const data = await apiFetch<{ room: { id: string; name: string; current_round: number; total_rounds: number } }[]>("/rooms?active=true");
+      // Only accept correctly-shaped entries ({ room: {...} }). Guards against the
+      // server returning bare Room objects (old build / route not matched).
+      const valid = Array.isArray(data)
+        ? data.filter((d) => d && (d as any).room && (d as any).room.id)
+        : [];
+      setActiveGame(valid.length > 0 ? valid[0] : null);
+    } catch {
+      setActiveGame(null);
+    }
+  }, []);
+
+  useFocusEffect(useCallback(() => { fetchActiveGame(); }, [fetchActiveGame]));
 
   const displayName =
     user?.firstName ||
@@ -280,6 +298,28 @@ export default function LobbyScreen() {
           </View>
         </LinearGradient>
       </View>
+
+      {/* Active game banner — shown when user has an unfinished game */}
+      {activeGame && (
+        <Pressable
+          onPress={() => router.push(`/(home)/game/${activeGame.room.id}` as any)}
+          style={({ pressed }) => [styles.activeGameBanner, pressed && { opacity: 0.88 }]}
+        >
+          <View style={styles.activeGameBannerLeft}>
+            <View style={styles.activeGameLiveDot} />
+            <View>
+              <Text style={styles.activeGameBannerTitle}>Game in Progress</Text>
+              <Text style={styles.activeGameBannerSub}>
+                {activeGame.room.name} · Round {activeGame.room.current_round} of {activeGame.room.total_rounds}
+              </Text>
+            </View>
+          </View>
+          <View style={styles.activeGameResumeBtn}>
+            <Text style={styles.activeGameResumeTxt}>Resume</Text>
+            <Ionicons name="arrow-forward" size={14} color={colors.light.background} />
+          </View>
+        </Pressable>
+      )}
 
       {/* Section title */}
       <View style={styles.sectionHeader}>
@@ -533,4 +573,13 @@ const styles = StyleSheet.create({
   switchThumbOn: { transform: [{ translateX: 22 }], backgroundColor: colors.light.background },
   passwordModalSheet: { backgroundColor: colors.light.card, borderRadius: 24, padding: 28, width: "85%", alignSelf: "center", borderWidth: 1, borderColor: colors.light.border },
   passwordIconCircle: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.light.goldGlow, alignItems: "center", justifyContent: "center", alignSelf: "center", marginBottom: 16 },
+
+  // Active game resume banner
+  activeGameBanner: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginHorizontal: 16, marginBottom: 10, padding: 14, borderRadius: 16, backgroundColor: "rgba(212,175,55,0.12)", borderWidth: 1.5, borderColor: colors.light.gold },
+  activeGameBannerLeft: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1 },
+  activeGameLiveDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: "#22C55E" },
+  activeGameBannerTitle: { fontSize: 14, fontWeight: "700", color: colors.light.gold, fontFamily: "Inter_700Bold" },
+  activeGameBannerSub: { fontSize: 12, color: colors.light.mutedForeground, fontFamily: "Inter_400Regular", marginTop: 2 },
+  activeGameResumeBtn: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.light.gold, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10 },
+  activeGameResumeTxt: { fontSize: 13, fontWeight: "700", color: colors.light.background, fontFamily: "Inter_700Bold" },
 });

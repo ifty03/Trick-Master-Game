@@ -11,7 +11,7 @@ import {
   ScrollView,
   Platform,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -40,6 +40,11 @@ interface RoundLog {
   player_results: PlayerRoundResult[];
 }
 
+interface ActiveGame {
+  room: { id: string; name: string; current_round: number; total_rounds: number };
+  player: { clerk_user_id: string; seat_order: number };
+}
+
 interface GameHistoryEntry {
   id: string;
   room_id: string;
@@ -58,6 +63,9 @@ export default function HistoryScreen() {
   const { user } = useUser();
 
   const [historyList, setHistoryList] = useState<GameHistoryEntry[]>([]);
+  const [activeGames, setActiveGames] = useState<ActiveGame[]>([]);
+  const [activeLoading, setActiveLoading] = useState(true);
+  const [activeError, setActiveError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +75,27 @@ export default function HistoryScreen() {
   const [selectedRoundTab, setSelectedRoundTab] = useState<number>(1);
 
   const myUserId = user?.id ?? "";
+
+  const fetchActiveGames = useCallback(async () => {
+    setActiveLoading(true);
+    setActiveError(null);
+    try {
+      const data = await apiFetch<ActiveGame[]>("/rooms?active=true");
+      // Only accept correctly-shaped entries ({ room: {...} }) to guard against
+      // the server returning bare Room objects (old build / route not matched).
+      const valid = Array.isArray(data)
+        ? data.filter((d) => d && (d as any).room && (d as any).room.id)
+        : [];
+      setActiveGames(valid);
+    } catch (e) {
+      const msg = e instanceof ApiError ? e.message : "Could not reach server";
+      console.error("[ActiveGames] fetch failed:", msg, e);
+      setActiveError(msg);
+      setActiveGames([]);
+    } finally {
+      setActiveLoading(false);
+    }
+  }, []);
 
   const fetchHistory = useCallback(async () => {
     try {
@@ -85,7 +114,15 @@ export default function HistoryScreen() {
 
   useEffect(() => {
     fetchHistory();
-  }, [fetchHistory]);
+    fetchActiveGames();
+  }, [fetchHistory, fetchActiveGames]);
+
+  // Refetch active games every time this screen comes into focus
+  useFocusEffect(
+    useCallback(() => {
+      fetchActiveGames();
+    }, [fetchActiveGames])
+  );
 
   const handleOpenDetails = (game: GameHistoryEntry) => {
     setSelectedGame(game);
@@ -198,12 +235,56 @@ export default function HistoryScreen() {
         keyExtractor={(item) => item.id}
         renderItem={renderGameCard}
         contentContainerStyle={styles.list}
+        ListHeaderComponent={
+          <View style={styles.activeSectionWrapper}>
+            <View style={styles.activeSectionRow}>
+              <View style={styles.liveDot} />
+              <Text style={styles.activeSectionTitle}>In Progress</Text>
+            </View>
+            {activeLoading ? (
+              <View style={styles.activeLoadingRow}>
+                <ActivityIndicator size="small" color={colors.light.gold} />
+                <Text style={styles.activeLoadingText}>Checking for active games...</Text>
+              </View>
+            ) : activeError ? (
+              <View style={styles.activeErrorRow}>
+                <Text style={styles.activeErrorText}>Failed to load — {activeError}</Text>
+                <Pressable onPress={fetchActiveGames} style={styles.retryBtn}>
+                  <Text style={styles.retryBtnText}>Retry</Text>
+                </Pressable>
+              </View>
+            ) : activeGames.length === 0 ? (
+              <View style={styles.activeEmptyRow}>
+                <Text style={styles.activeEmptyText}>No active games to rejoin</Text>
+              </View>
+            ) : (
+              activeGames.map((ag) => (
+                <Pressable
+                  key={ag.room.id}
+                  onPress={() => router.push(`/(home)/game/${ag.room.id}` as any)}
+                  style={({ pressed }) => [styles.activeGameCard, pressed && { opacity: 0.85 }]}
+                >
+                  <View>
+                    <Text style={styles.activeGameName}>{ag.room.name}</Text>
+                    <Text style={styles.activeGameRound}>
+                      Round {ag.room.current_round} of {ag.room.total_rounds}
+                    </Text>
+                  </View>
+                  <View style={styles.rejoinBtn}>
+                    <Text style={styles.rejoinBtnText}>Rejoin</Text>
+                  </View>
+                </Pressable>
+              ))
+            )}
+          </View>
+        }
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true);
               fetchHistory();
+              fetchActiveGames();
             }}
             tintColor={colors.light.gold}
           />
@@ -529,4 +610,23 @@ const styles = StyleSheet.create({
   tableRow: { flexDirection: "row", alignItems: "center", paddingVertical: 8, borderRadius: 8 },
   tableRowMe: { backgroundColor: colors.light.goldGlow },
   tableCell: { flex: 1, fontSize: 13, color: colors.light.foreground, textAlign: "center", fontFamily: "Inter_400Regular" },
+
+  // Active games section
+  activeSectionWrapper: { marginBottom: 8 },
+  activeSectionRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 },
+  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: "#22C55E" },
+  activeSectionTitle: { fontSize: 13, fontWeight: "700", color: colors.light.foreground, fontFamily: "Inter_700Bold", textTransform: "uppercase", letterSpacing: 0.5 },
+  activeGameCard: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: "rgba(212,175,55,0.08)", borderRadius: 14, padding: 14, borderWidth: 1, borderColor: "rgba(212,175,55,0.3)", marginBottom: 10 },
+  activeGameName: { fontSize: 15, fontWeight: "700", color: colors.light.foreground, fontFamily: "Inter_700Bold" },
+  activeGameRound: { fontSize: 12, color: colors.light.mutedForeground, marginTop: 2 },
+  rejoinBtn: { backgroundColor: colors.light.gold, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
+  rejoinBtnText: { fontSize: 13, fontWeight: "700", color: colors.light.background, fontFamily: "Inter_700Bold" },
+  activeLoadingRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12, paddingHorizontal: 4 },
+  activeLoadingText: { fontSize: 13, color: colors.light.mutedForeground, fontFamily: "Inter_400Regular" },
+  activeEmptyRow: { paddingVertical: 12, paddingHorizontal: 4 },
+  activeEmptyText: { fontSize: 13, color: colors.light.mutedForeground, fontFamily: "Inter_400Regular" },
+  activeErrorRow: { gap: 8, paddingVertical: 10 },
+  activeErrorText: { fontSize: 12, color: colors.light.destructive, fontFamily: "Inter_400Regular" },
+  retryBtn: { alignSelf: "flex-start", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: colors.light.border, backgroundColor: colors.light.muted },
+  retryBtnText: { fontSize: 12, fontWeight: "600", color: colors.light.foreground, fontFamily: "Inter_600SemiBold" },
 });

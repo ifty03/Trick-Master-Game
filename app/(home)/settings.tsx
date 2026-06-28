@@ -109,6 +109,8 @@ export default function SettingsScreen() {
   const [rulesVisible, setRulesVisible] = useState(false);
   const [termsVisible, setTermsVisible] = useState(false);
   const [privacyVisible, setPrivacyVisible] = useState(false);
+  const [deleteVisible, setDeleteVisible] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const email = user?.emailAddresses[0]?.emailAddress ?? "Guest Session";
   const emailPrefix = user?.emailAddresses[0]?.emailAddress?.split("@")[0] || "";
@@ -125,6 +127,23 @@ export default function SettingsScreen() {
       router.replace("/(auth)/sign-in");
     } catch (err) {
       console.error("Logout error:", err);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    setDeleting(true);
+    try {
+      // 1) Clean up server-side data while still authenticated
+      await apiFetch("/profiles/me", { method: "DELETE" });
+      // 2) Delete the Clerk auth account (also ends the session)
+      await user?.delete();
+      setDeleteVisible(false);
+      router.replace("/(auth)/sign-in");
+    } catch (e: any) {
+      console.error("Delete account error:", e);
+      setDeleting(false);
+      setDeleteVisible(false);
+      showAlert("error", "Error", e?.message || "Failed to delete account. Please try again.");
     }
   };
 
@@ -256,6 +275,23 @@ export default function SettingsScreen() {
           <Ionicons name="log-out-outline" size={20} color={colors.light.destructive} />
           <Text style={styles.logoutBtnText}>Log Out</Text>
         </Pressable>
+
+        {/* Danger Zone: Delete Account */}
+        <Text style={styles.sectionTitle}>Danger Zone</Text>
+        <View style={styles.optionsBlock}>
+          <Pressable onPress={() => setDeleteVisible(true)} style={styles.optionRowClickable}>
+            <View style={styles.optionLeft}>
+              <View style={[styles.optionIconContainer, { backgroundColor: "rgba(239, 68, 68, 0.15)" }]}>
+                <Ionicons name="trash-outline" size={20} color={colors.light.destructive} />
+              </View>
+              <View style={styles.optionTexts}>
+                <Text style={[styles.optionLabel, { color: colors.light.destructive }]}>Delete Account</Text>
+                <Text style={styles.optionSublabel}>Permanently remove your account and data</Text>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.light.mutedForeground} />
+          </Pressable>
+        </View>
       </ScrollView>
 
       {/* MODAL 1: Game Rules */}
@@ -343,6 +379,41 @@ export default function SettingsScreen() {
                 We do not sell, trade, or share user profile data. Third-party authentication (Clerk) and database services (MongoDB Atlas) handle user data securely in accordance with their respective compliance policies.
               </Text>
             </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* MODAL: Delete Account Confirmation */}
+      <Modal visible={deleteVisible} transparent animationType="fade" onRequestClose={() => !deleting && setDeleteVisible(false)}>
+        <View style={styles.confirmOverlay}>
+          <View style={styles.confirmCard}>
+            <View style={styles.confirmIconCircle}>
+              <Ionicons name="warning" size={28} color={colors.light.destructive} />
+            </View>
+            <Text style={styles.confirmTitle}>Delete Account?</Text>
+            <Text style={styles.confirmMessage}>
+              This permanently deletes your account, profile, and removes you from any active games. This action cannot be undone.
+            </Text>
+            <View style={styles.confirmButtonRow}>
+              <Pressable
+                onPress={() => setDeleteVisible(false)}
+                disabled={deleting}
+                style={[styles.confirmCancelBtn, deleting && { opacity: 0.5 }]}
+              >
+                <Text style={styles.confirmCancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                onPress={handleDeleteAccount}
+                disabled={deleting}
+                style={[styles.confirmDeleteBtn, deleting && { opacity: 0.7 }]}
+              >
+                {deleting ? (
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                ) : (
+                  <Text style={styles.confirmDeleteText}>Delete</Text>
+                )}
+              </Pressable>
+            </View>
           </View>
         </View>
       </Modal>
@@ -554,4 +625,33 @@ const styles = StyleSheet.create({
   ruleSection: { fontSize: 16, fontWeight: "700", color: colors.light.gold, marginTop: 16, marginBottom: 8, fontFamily: "Inter_700Bold" },
   ruleText: { fontSize: 14, color: colors.light.foreground, lineHeight: 22, fontFamily: "Inter_400Regular", marginBottom: 12 },
   legalDate: { fontSize: 12, color: colors.light.mutedForeground, marginBottom: 14, fontFamily: "Inter_400Regular" },
+
+  // Delete Account confirmation modal
+  confirmOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "center", alignItems: "center", padding: 24 },
+  confirmCard: {
+    backgroundColor: colors.light.card,
+    borderRadius: 24,
+    padding: 28,
+    width: "100%",
+    maxWidth: 340,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: colors.light.border,
+  },
+  confirmIconCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: "rgba(239, 68, 68, 0.12)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+  },
+  confirmTitle: { fontSize: 20, fontWeight: "700", color: colors.light.foreground, fontFamily: "Inter_700Bold", marginBottom: 8, textAlign: "center" },
+  confirmMessage: { fontSize: 14, color: colors.light.mutedForeground, fontFamily: "Inter_400Regular", lineHeight: 20, textAlign: "center", marginBottom: 24 },
+  confirmButtonRow: { flexDirection: "row", gap: 12, width: "100%" },
+  confirmCancelBtn: { flex: 1, paddingVertical: 14, borderRadius: 14, backgroundColor: colors.light.muted, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.light.border },
+  confirmCancelText: { fontSize: 15, fontWeight: "600", color: colors.light.foreground, fontFamily: "Inter_600SemiBold" },
+  confirmDeleteBtn: { flex: 1, paddingVertical: 14, borderRadius: 14, backgroundColor: colors.light.destructive, alignItems: "center", justifyContent: "center", minHeight: 48 },
+  confirmDeleteText: { fontSize: 15, fontWeight: "700", color: "#FFFFFF", fontFamily: "Inter_700Bold" },
 });

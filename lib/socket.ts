@@ -24,8 +24,8 @@ export function joinLobby() {
   getSocket().emit("join:lobby");
 }
 
-export function joinRoomChannel(roomId: string) {
-  getSocket().emit("join:room", roomId);
+export function joinRoomChannel(roomId: string, userId?: string) {
+  getSocket().emit("join:room", userId ? { roomId, userId } : roomId);
 }
 
 export function leaveRoomChannel(roomId: string) {
