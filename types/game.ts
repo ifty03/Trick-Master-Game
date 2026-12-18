@@ -1,5 +1,5 @@
 export type RoomStatus = "waiting" | "playing" | "finished";
-export type GamePhase = "dealing" | "bidding" | "playing" | "scoring" | "finished";
+export type GamePhase = "dealing" | "bidding" | "challenge" | "playing" | "scoring" | "finished";
 
 export interface Profile {
   id: string;
@@ -17,8 +17,17 @@ export interface Room {
   status: RoomStatus;
   cards_per_player: number;
   total_rounds: number;
+  /** Roast moments for whoever misses their bid (opt-in per table). */
+  roast_mode?: boolean;
+  /** Duels after the bids are revealed (opt-in per table). */
+  challenge_mode?: boolean;
+  /** Practice game against bots. */
+  practice?: boolean;
   current_round: number;
   created_at: string;
+  /** True when the table needs a password to join. */
+  is_private?: boolean;
+  /** Deprecated: only a placeholder now (never the real password or its hash). Use is_private. */
   password?: string | null;
   short_id?: string | null;
   room_players?: RoomPlayer[];
@@ -31,8 +40,12 @@ export interface RoomPlayer {
   username: string;
   avatar_url?: string;
   seat_order: number;
+  /** online · away (lost connection) · autopilot (bot is playing) · left (quit; bot plays the seat) */
+  status?: PlayerStatus;
   joined_at: string;
 }
+
+export type PlayerStatus = "online" | "away" | "autopilot" | "left";
 
 export interface GameState {
   id: string;
@@ -48,11 +61,36 @@ export interface GameState {
   current_trick: TrickCard[];
   scores: Record<string, number>;
   updated_at: string;
-  waiting_for_player: {
-    clerk_user_id: string;
-    username: string;
-    rejoin_deadline: string;
-  } | null;
+  /** When the server will act for whoever is due (ISO time), or null. */
+  turn_deadline?: string | null;
+  /** Players who pressed Ready on the round results. */
+  ready_players?: string[];
+  /** Preset nicknames given this round: { [userId]: { id, by } }. */
+  nicknames?: Record<string, { id: string; by: string }>;
+  /** Roast hit counts: { [userId]: { slap: 3, … } }. */
+  roast_stats?: Record<string, Record<string, number>>;
+  /** This round's challenges (duels). */
+  challenges?: Challenge[];
+  /** Results of the round just finished, with duel outcomes. */
+  round_results?: PlayerRoundResult[];
+}
+
+export interface Challenge {
+  challenger_id: string;
+  target_id: string;
+  status: "pending" | "accepted" | "declined" | "expired";
+  created_at: string;
+  /** The target must answer before this. */
+  expires_at: string;
+}
+
+export interface DuelResult {
+  role: "challenger" | "target";
+  opponentId: string;
+  opponentName: string;
+  won: boolean;
+  /** Points this duel added (or took away). */
+  delta: number;
 }
 
 export interface TrickCard {
@@ -76,6 +114,7 @@ export interface PlayerRoundResult {
   bid: number;
   collected: number;
   points_earned: number;
+  duels?: DuelResult[];
 }
 
 export interface LeaderboardEntry {

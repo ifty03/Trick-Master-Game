@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   View,
-  Text,
   Pressable,
   StyleSheet,
   TextInput,
@@ -11,45 +10,76 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   AppState,
-  Modal,
   Animated,
-  Image,
   Dimensions,
 } from "react-native";
-import { BlurView } from "expo-blur";
 import { useLocalSearchParams, useRouter, useNavigation } from "expo-router";
 import { useUser } from "@clerk/expo";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
-import colors from "@/constants/colors";
+import Reanimated, { FadeIn, FadeInDown, SlideInDown } from "react-native-reanimated";
 import { useAuthContext } from "@/context/AuthContext";
 import { useGameSocket } from "@/hooks/useGameSocket";
-import { useGameVoice } from "@/hooks/useGameVoice";
-import { useVoiceSettings } from "@/lib/voiceHelper";
+import { useGameAudio } from "@/hooks/useGameAudio";
+import { say, useVoiceSettings } from "@/lib/voiceHelper";
+import { tNow, useT } from "@/lib/i18n";
+import { bidHintsPref, reduceMotionPref, soundEffectsPref, usePref } from "@/lib/prefs";
+import { bidHint } from "@/lib/bidHint";
+import { TutorialCoach } from "@/components/game/TutorialCoach";
 import { apiFetch, ApiError } from "@/lib/api";
-import { sortHand, phaseLabel } from "@/lib/gameLogic";
+import { sortHand } from "@/lib/gameLogic";
 import { useKeepAwake } from "expo-keep-awake";
-import type { GameState, Room, RoomPlayer } from "@/types/game";
+import type { GameState, PlayerStatus, Room, RoomPlayer } from "@/types/game";
+import { RoyalTable } from "@/components/game/RoyalTable";
+import { RoastStage } from "@/components/game/RoastStage";
+import { ChallengePanel } from "@/components/game/ChallengePanel";
+import { EmoteBar } from "@/components/game/EmoteBar";
+import { emoteOf, sendEmote, type EmoteId } from "@/lib/emotes";
+import { playSound } from "@/lib/sound";
+import { missedBid } from "@/lib/roast";
+import { IrisReveal } from "@/components/game/IrisReveal";
+import {
+  Avatar,
+  Caps,
+  Chip,
+  Dialog,
+  GlassPanel,
+  GoldText,
+  IconButton,
+  Medallion,
+  PlayingCard,
+  Rise,
+  RoyalBackground,
+  RoyalButton,
+  RText,
+  Sheet,
+  Stamp,
+  WaxSeal,
+} from "@/components/royal";
+import { colors, fonts, gradients, palette, radius, shadow, space } from "@/theme/tokens";
 
 const SCREEN_W = Dimensions.get("window").width;
-// Must match the server's per-turn auto-play window (turnTimeouts.ts TURN_MS)
+// Fallback turn window if the server didn't send turn_deadline (older server).
 const TURN_SECONDS = 60;
+
+function statusLabel(status: PlayerStatus): string {
+  switch (status) {
+    case "away": return tNow("lost connection", "সংযোগ নেই");
+    case "autopilot": return tNow("bot is playing", "বট খেলছে");
+    case "left": return tNow("left the game · bot is playing", "খেলা ছেড়েছে · বট খেলছে");
+    default: return tNow("connected", "সংযুক্ত");
+  }
+}
+
+
 const CARD_W = 64;
-const CARD_H = 92;
+const CARD_H = Math.round(CARD_W * 1.48);
 // Tighter overlap pulls the cards closer into a compact fan
 const CARD_SPACING = -18;
 const ITEM_W = CARD_W + CARD_SPACING;
 const SIDE_PAD = (SCREEN_W - ITEM_W) / 2;
-const SUITS = ["♠", "♥", "♣", "♦"];
-const SUIT_COLORS = ["#0F172A", "#E11D48", "#0F172A", "#E11D48"];
-const SUIT_GRADIENTS: [string, string][] = [
-  ["#FFFFFF", "#EEF1F6"],
-  ["#FFFFFF", "#FCEEF1"],
-  ["#FFFFFF", "#EEF1F6"],
-  ["#FFFFFF", "#FCEEF1"],
-];
 
 function HandCards({
   hand,
@@ -62,6 +92,7 @@ function HandCards({
   playable?: boolean;
   playingCard?: boolean;
 }) {
+  const t = useT();
   const scrollX = useRef(new Animated.Value(0)).current;
   const centerIndexRef = useRef(0);
   const centeredRef = useRef(false);
@@ -69,6 +100,7 @@ function HandCards({
   // Focus the MIDDLE card when a new hand is dealt
   const midIndex = Math.floor(hand.length / 2);
   const midOffset = midIndex * ITEM_W;
+  const topCard = hand.length ? Math.max(...hand) : 0;
 
   useEffect(() => {
     if (hand.length > 0 && !centeredRef.current) {
@@ -83,7 +115,9 @@ function HandCards({
   if (hand.length === 0) {
     return (
       <View style={styles.handEmptyWrap}>
-        <Text style={styles.noCardsText}>No cards remaining</Text>
+        <RText variant="bodySmall" color={palette.textMuted}>
+          {t("No cards left in your hand", "হাতে আর তাস নেই")}
+        </RText>
       </View>
     );
   }
@@ -97,84 +131,40 @@ function HandCards({
       disableIntervalMomentum
       scrollEventThrottle={16}
       contentOffset={{ x: midOffset, y: 0 }}
-      style={{ opacity: playable ? 1 : 0.4 }}
+      style={{ opacity: playable ? 1 : 0.55 }}
       contentContainerStyle={{ paddingHorizontal: SIDE_PAD, paddingTop: 30, paddingBottom: 14 }}
-      onScroll={Animated.event(
-        [{ nativeEvent: { contentOffset: { x: scrollX } } }],
-        {
-          useNativeDriver: true,
-          listener: (e: any) => {
-            const idx = Math.round(e.nativeEvent.contentOffset.x / ITEM_W);
-            if (idx !== centerIndexRef.current) {
-              centerIndexRef.current = idx;
-              Haptics.selectionAsync().catch(() => {});
-            }
-          },
-        }
-      )}
+      onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], {
+        useNativeDriver: true,
+        listener: (e: any) => {
+          const idx = Math.round(e.nativeEvent.contentOffset.x / ITEM_W);
+          if (idx !== centerIndexRef.current) {
+            centerIndexRef.current = idx;
+            Haptics.selectionAsync().catch(() => {});
+          }
+        },
+      })}
     >
       {hand.map((card, i) => {
-        const suitIdx = card % 4;
         // 7-point window so the fan curves progressively across neighbours
         const inputRange = [-3, -2, -1, 0, 1, 2, 3].map((o) => (i + o) * ITEM_W);
         const scale = scrollX.interpolate({ inputRange, outputRange: [0.74, 0.84, 0.94, 1.12, 0.94, 0.84, 0.74], extrapolate: "clamp" });
-        // Centered card straightens (0deg) and lifts; neighbours fan outward and dip
         const rotate = scrollX.interpolate({ inputRange, outputRange: ["20deg", "13deg", "6deg", "0deg", "-6deg", "-13deg", "-20deg"], extrapolate: "clamp" });
         const translateY = scrollX.interpolate({ inputRange, outputRange: [22, 14, 6, -12, 6, 14, 22], extrapolate: "clamp" });
-        const opacity = scrollX.interpolate({ inputRange, outputRange: [0.55, 0.72, 0.9, 1, 0.9, 0.72, 0.55], extrapolate: "clamp" });
+        const opacity = scrollX.interpolate({ inputRange, outputRange: [0.6, 0.75, 0.92, 1, 0.92, 0.75, 0.6], extrapolate: "clamp" });
 
         return (
-          <Animated.View
-            key={`${card}-${i}`}
-            style={[styles.carouselItem, { opacity, transform: [{ translateY }, { rotate }, { scale }] }]}
-          >
-            <Pressable
-              onPress={() => playable && onPlayCard?.(card)}
-              disabled={!playable || playingCard}
-              style={({ pressed }) => [
-                styles.handCard,
-                playable && styles.handCardPlayable,
-                pressed && playable && styles.handCardPressed,
-              ]}
-            >
-              <LinearGradient
-                colors={SUIT_GRADIENTS[suitIdx]}
-                start={{ x: 0.5, y: 0 }}
-                end={{ x: 0.5, y: 1 }}
-                style={StyleSheet.absoluteFillObject}
-              />
-
-              {/* Glossy top sheen */}
-              <LinearGradient
-                colors={["rgba(255,255,255,0.9)", "rgba(255,255,255,0)"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 0, y: 1 }}
-                style={styles.cardSheen}
-                pointerEvents="none"
-              />
-
-              {/* Top-Left Corner Index */}
-              <View style={styles.cardCornerTop}>
-                <Text style={[styles.cornerValue, { color: SUIT_COLORS[suitIdx] }]}>{card}</Text>
-                <Text style={[styles.cornerSuit, { color: SUIT_COLORS[suitIdx] }]}>{SUITS[suitIdx]}</Text>
-              </View>
-
-              {/* Center Watermark */}
-              <View style={styles.centerWatermarkContainer}>
-                <Text style={[styles.centerWatermark, { color: SUIT_COLORS[suitIdx] }]}>
-                  {SUITS[suitIdx]}
-                </Text>
-              </View>
-
-              {/* Main Center Value */}
-              <Text style={[styles.cardValue, { color: SUIT_COLORS[suitIdx] }]}>{card}</Text>
-
-              {/* Bottom-Right Corner Index (inverted) */}
-              <View style={styles.cardCornerBottom}>
-                <Text style={[styles.cornerValue, { color: SUIT_COLORS[suitIdx] }]}>{card}</Text>
-                <Text style={[styles.cornerSuit, { color: SUIT_COLORS[suitIdx] }]}>{SUITS[suitIdx]}</Text>
-              </View>
-            </Pressable>
+          <Animated.View key={`${card}-${i}`} style={[styles.carouselItem, { opacity, transform: [{ translateY }, { rotate }, { scale }] }]}>
+            <Reanimated.View entering={FadeInDown.delay(i * 55).springify().damping(14)}>
+              <Pressable
+                onPress={() => playable && onPlayCard?.(card)}
+                disabled={!playable || playingCard}
+                accessibilityRole="button"
+                accessibilityLabel={`Card ${card}`}
+                style={({ pressed }) => [playable && styles.handCardPlayable, pressed && playable && styles.handCardPressed]}
+              >
+                <PlayingCard value={card} width={CARD_W} high={card === topCard && hand.length > 1} />
+              </Pressable>
+            </Reanimated.View>
           </Animated.View>
         );
       })}
@@ -241,14 +231,23 @@ function FloatingEmoji({ char, delay, startX }: AnimatedEmojiProps) {
 }
 
 export default function GameScreen() {
+  const t = useT();
   useKeepAwake();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, tutorial } = useLocalSearchParams<{ id: string; tutorial?: string }>();
   const router = useRouter();
   const navigation = useNavigation();
   const { user } = useUser();
   const { isSocketReady } = useAuthContext();
   const insets = useSafeAreaInsets();
-  const { isMuted, setMuted } = useVoiceSettings();
+  const { isMuted: voiceMuted, setMuted: setVoiceMuted } = useVoiceSettings();
+  const [soundFx, setSoundFx] = usePref(soundEffectsPref);
+  const [showBidHints] = usePref(bidHintsPref);
+  // The table's mute button silences both the sound effects and the announcer.
+  const isMuted = voiceMuted && !soundFx;
+  const toggleMute = () => {
+    setVoiceMuted(!isMuted);
+    setSoundFx(isMuted);
+  };
 
   const [room, setRoom] = useState<Room | null>(null);
   const [players, setPlayers] = useState<RoomPlayer[]>([]);
@@ -263,11 +262,11 @@ export default function GameScreen() {
   const [beginningBidding, setBeginningBidding] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [showStaleBanner, setShowStaleBanner] = useState(false);
-  const [countdown, setCountdown] = useState<number | null>(null);
 
   const [emojiBursts, setEmojiBursts] = useState<{ id: string; char: string; startX: number; delay: number }[]>([]);
 
   const triggerEmojiBurst = useCallback((chars: string[]) => {
+    if (reduceMotionPref.get()) return;
     const newBursts = Array.from({ length: 12 }).map((_, idx) => ({
       id: Math.random().toString(),
       char: chars[idx % chars.length],
@@ -281,40 +280,12 @@ export default function GameScreen() {
     }, 2800);
   }, []);
 
-  const trickScale = useRef(new Animated.Value(1)).current;
-  const trickOpacity = useRef(new Animated.Value(1)).current;
-
-  // Premium animations: table entrance + continuous pulse for the active player
-  const tableEntrance = useRef(new Animated.Value(0)).current;
-  const activePulse = useRef(new Animated.Value(0)).current;
   // Depleting turn-clock bar (1 = full 60s remaining, 0 = time up)
   const turnBarAnim = useRef(new Animated.Value(0)).current;
 
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(activePulse, { toValue: 1, duration: 1100, useNativeDriver: true }),
-        Animated.timing(activePulse, { toValue: 0, duration: 1100, useNativeDriver: true }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [activePulse]);
 
-  useEffect(() => {
-    if (!loading && gameState) {
-      tableEntrance.setValue(0);
-      Animated.spring(tableEntrance, {
-        toValue: 1,
-        useNativeDriver: true,
-        tension: 26,
-        friction: 7,
-      }).start();
-    }
-  }, [loading, gameState?.id, tableEntrance]);
-
-  // Turn-clock bar: deplete from the time the current turn started (updated_at)
-  // over the server's 60s window. Resets whenever the turn/state changes.
+  // Turn-clock bar: runs from when the turn started (updated_at) to the server's
+  // turn_deadline. The window is shorter for players who are away or bot-played.
   const turnActive = gameState?.phase === "bidding" || gameState?.phase === "playing";
   useEffect(() => {
     turnBarAnim.stopAnimation();
@@ -323,42 +294,21 @@ export default function GameScreen() {
       return;
     }
     const startedAt = new Date(gameState.updated_at).getTime();
-    const elapsed = (Date.now() - startedAt) / 1000;
-    const remaining = Math.max(0, TURN_SECONDS - elapsed);
-    turnBarAnim.setValue(remaining / TURN_SECONDS);
-    if (remaining > 0) {
+    const endsAt = gameState.turn_deadline
+      ? new Date(gameState.turn_deadline).getTime()
+      : startedAt + TURN_SECONDS * 1000;
+    const totalMs = Math.max(1, endsAt - startedAt);
+    const remainingMs = Math.max(0, endsAt - Date.now());
+    turnBarAnim.setValue(Math.min(1, remainingMs / totalMs));
+    if (remainingMs > 0) {
       Animated.timing(turnBarAnim, {
         toValue: 0,
-        duration: remaining * 1000,
+        duration: remainingMs,
         useNativeDriver: false,
       }).start();
     }
-  }, [turnActive, gameState?.updated_at, gameState?.current_turn_seat, turnBarAnim]);
+  }, [turnActive, gameState?.updated_at, gameState?.turn_deadline, gameState?.current_turn_seat, turnBarAnim]);
 
-  useEffect(() => {
-    if (completedWinnerId) {
-      trickScale.setValue(1);
-      trickOpacity.setValue(1);
-
-      Animated.sequence([
-        Animated.spring(trickScale, {
-          toValue: 1.6,
-          useNativeDriver: true,
-          tension: 45,
-          friction: 4,
-        }),
-        Animated.delay(900),
-        Animated.timing(trickOpacity, {
-          toValue: 0,
-          duration: 500,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    } else {
-      trickScale.setValue(1);
-      trickOpacity.setValue(1);
-    }
-  }, [completedWinnerId, trickScale, trickOpacity]);
 
   const myUserId = user?.id ?? "";
 
@@ -527,21 +477,6 @@ export default function GameScreen() {
     return () => { if (staleTimerRef.current) clearInterval(staleTimerRef.current); };
   }, [gameState, isMyTurnForEffect]);
 
-  useEffect(() => {
-    if (!gameState?.waiting_for_player) {
-      setCountdown(null);
-      return;
-    }
-    const deadline = new Date(gameState.waiting_for_player.rejoin_deadline).getTime();
-    const tick = () => {
-      const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-      setCountdown(remaining);
-    };
-    tick();
-    const interval = setInterval(tick, 1000);
-    return () => clearInterval(interval);
-  }, [gameState?.waiting_for_player]);
-
   const [quitModalVisible, setQuitModalVisible] = useState(false);
   const [quitAction, setQuitAction] = useState<any>(null);
 
@@ -650,9 +585,84 @@ export default function GameScreen() {
     onRoomPlayers: (payload) => {
       setPlayers(payload as RoomPlayer[]);
     },
+    onRoomUpdate: (payload) => {
+      // The host role moves to another player if the host quits or stays away.
+      const p = payload as { creator_id?: string; roast_mode?: boolean };
+      if (p?.creator_id) setRoom((prev) => (prev ? { ...prev, creator_id: p.creator_id! } : prev));
+      if (typeof p?.roast_mode === "boolean") setRoom((prev) => (prev ? { ...prev, roast_mode: p.roast_mode } : prev));
+    },
+    onEmote: (e) => showEmote(e.from_id, e.emote, true),
+    onRoastNickname: (e) => {
+      // Nicknames show on the seat badges through the next round.
+      setGameState((prev) =>
+        prev ? { ...prev, nicknames: { ...(prev.nicknames ?? {}), [e.target_id]: { id: e.nickname, by: e.from_id } } } : prev,
+      );
+    },
   });
 
-  useGameVoice(gameState, players, myUserId, room);
+  const isHost = room?.creator_id === myUserId;
+
+  // Quick emotes: a bubble over the sender's seat for a couple of seconds.
+  const [emotes, setEmotes] = useState<Record<string, { char: string; key: number }>>({});
+  const lastEmoteVoice = useRef(0);
+  const showEmote = useCallback((uid: string, id: string, fromOthers: boolean) => {
+    const e = emoteOf(id);
+    if (!e) return;
+    const key = Date.now() + Math.random();
+    setEmotes((m) => ({ ...m, [uid]: { char: e.char, key } }));
+    setTimeout(() => setEmotes((m) => (m[uid]?.key === key ? (({ [uid]: _gone, ...rest }) => rest)(m) : m)), 2600);
+    playSound("chime", { volume: 0.35 });
+    // Speak other players' emotes, but not too often.
+    if (fromOthers && Date.now() - lastEmoteVoice.current > 4000) {
+      lastEmoteVoice.current = Date.now();
+      say(e.voice);
+    }
+  }, []);
+  const onSendEmote = (id: EmoteId) => {
+    showEmote(myUserId, id, false);
+    sendEmote(id);
+  };
+
+  // Host table controls: long-press a player's seat.
+  const hostAction = async (path: string, failMsg: string) => {
+    if (!id) return;
+    try {
+      const data = await apiFetch<{ game_state: GameState | null }>(`/game/${id}${path}`, { method: "POST" });
+      if (data.game_state) handleSetGameState(data.game_state);
+    } catch (e) {
+      Alert.alert(t("Error", "সমস্যা"), e instanceof ApiError ? e.message : failMsg);
+    }
+  };
+
+  const [hostMenuPlayer, setHostMenuPlayer] = useState<RoomPlayer | null>(null);
+
+  // Roast moments: on the round results, whoever missed their bid gets roasted.
+  const roastTargets = room?.roast_mode && gameState?.phase === "scoring" ? missedBid(gameState.bids, gameState.tricks_collected) : [];
+  const [resultsTab, setResultsTab] = useState<"scores" | "roast">("scores");
+  const scoringRound = gameState?.phase === "scoring" ? gameState.current_round : null;
+  const hasRoast = roastTargets.length > 0;
+  useEffect(() => {
+    setResultsTab("scores");
+    if (scoringRound === null || !hasRoast) return;
+    // Show the scores first, then bring on the roast.
+    const t = setTimeout(() => setResultsTab("roast"), 3500);
+    return () => clearTimeout(t);
+  }, [scoringRound, hasRoast]);
+  const disableRoast = async () => {
+    try {
+      await apiFetch(`/rooms/${id}/roast`, { method: "POST", body: JSON.stringify({ enabled: false }) });
+      setRoom((prev) => (prev ? { ...prev, roast_mode: false } : prev));
+    } catch (e) {
+      Alert.alert(t("Error", "সমস্যা"), e instanceof ApiError ? e.message : t("Could not turn roasting off", "রোস্ট বন্ধ করা গেল না"));
+    }
+  };
+  const openHostMenu = (p: RoomPlayer) => {
+    if (!isHost || p.clerk_user_id === myUserId || !gameState || gameState.phase === "finished") return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    setHostMenuPlayer(p);
+  };
+
+  useGameAudio(gameState, players, myUserId, room, completedWinnerId);
 
   const shuffleAndDeal = async () => {
     if (!id) return;
@@ -662,7 +672,7 @@ export default function GameScreen() {
       handleSetGameState(data.game_state);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     } catch (e) {
-      Alert.alert("Error", e instanceof ApiError ? e.message : "Failed to shuffle cards");
+      Alert.alert(t("Error", "সমস্যা"), e instanceof ApiError ? e.message : t("Failed to shuffle cards", "তাস বাটা গেল না"));
     } finally {
       setBeginningBidding(false);
     }
@@ -677,9 +687,23 @@ export default function GameScreen() {
       handleSetGameState(data.game_state);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     } catch (e) {
-      Alert.alert("Error", e instanceof ApiError ? e.message : "Failed to start next round");
+      Alert.alert(t("Error", "সমস্যা"), e instanceof ApiError ? e.message : t("Failed to start next round", "পরের রাউন্ড শুরু করা গেল না"));
     } finally {
       setStartingNextRound(false);
+    }
+  };
+
+  // Challenge mode: throw a challenge, answer one, or say you're done.
+  const challengeAction = async (path: string, body: object | undefined, failMsg: string) => {
+    if (!id) return;
+    try {
+      const data = await apiFetch<{ game_state: GameState }>(`/game/${id}/${path}`, {
+        method: "POST",
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      handleSetGameState(data.game_state);
+    } catch (e) {
+      Alert.alert(t("Challenge", "চ্যালেঞ্জ"), e instanceof ApiError ? e.message : failMsg);
     }
   };
 
@@ -696,7 +720,7 @@ export default function GameScreen() {
       setBidInput("");
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch (e) {
-      Alert.alert("Error", e instanceof ApiError ? e.message : "Failed to submit bid");
+      Alert.alert(t("Error", "সমস্যা"), e instanceof ApiError ? e.message : t("Failed to submit bid", "ডাক দেওয়া গেল না"));
     } finally {
       setSubmittingBid(false);
     }
@@ -746,7 +770,7 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch (e) {
       // Revert to previous state on failure
       setGameState(prevState);
-      Alert.alert("Error", e instanceof ApiError ? e.message : "Failed to play card");
+      Alert.alert(t("Error", "সমস্যা"), e instanceof ApiError ? e.message : t("Failed to play card", "চালটা দেওয়া গেল না"));
     } finally {
       setPlayingCard(false);
     }
@@ -754,595 +778,517 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
   if (loading || !isSocketReady || !gameState) {
     return (
-      <View style={styles.center}>
-        <LinearGradient colors={[colors.light.gradientStart, colors.light.gradientMid, colors.light.gradientEnd]} style={StyleSheet.absoluteFill} />
-        <ActivityIndicator color={colors.light.gold} size="large" />
-        <Text style={styles.loadingText}>Loading game...</Text>
-      </View>
+      <RoyalBackground style={{ alignItems: "center", justifyContent: "center", gap: space.lg }}>
+        <Medallion size={86} glyph={<ActivityIndicator color={palette.gold200} />} />
+        <Caps color={palette.gold300}>{t("Taking your seat…", "আসন নিচ্ছি…")}</Caps>
+      </RoyalBackground>
     );
   }
 
   const myPlayer = players.find((p) => p.clerk_user_id === myUserId);
   const myHand = sortHand(gameState.hands[myUserId] ?? []);
   const isMyTurn = myPlayer?.seat_order === gameState.current_turn_seat;
+  const hint = showBidHints && gameState.phase === "bidding" ? bidHint(myHand, players.length) : null;
   const hasBid = gameState.bids[myUserId] !== null && gameState.bids[myUserId] !== undefined;
   const myCollected = gameState.tricks_collected[myUserId] ?? 0;
   const myScore = gameState.scores[myUserId] ?? 0;
   const isDealer = myPlayer?.seat_order === gameState.dealer_seat;
   const currentTurnPlayer = players.find((p) => p.seat_order === gameState.current_turn_seat);
   const dealerPlayer = players.find((p) => p.seat_order === gameState.dealer_seat);
-  const showHandPanel = gameState.phase === "dealing" || gameState.phase === "bidding" || gameState.phase === "playing";
+  const showHandPanel =
+    gameState.phase === "dealing" || gameState.phase === "bidding" || gameState.phase === "challenge" || gameState.phase === "playing";
+  const trickTotal = gameState.current_trick.reduce((sum, t) => sum + t.card, 0);
+  const winnerName = completedWinnerId
+    ? completedWinnerId === myUserId
+      ? "You"
+      : players.find((pl) => pl.clerk_user_id === completedWinnerId)?.username ?? "Winner"
+    : null;
+
 
   const getStatusText = () => {
     if (gameState.phase === "dealing") {
-      return `${dealerPlayer?.username ?? "Dealer"} is dealing the cards...`;
+      return isDealer
+        ? t("You're the dealer. Shuffle and deal.", "তুমি ডিলার। তাস বেটে দাও।")
+        : t(`${dealerPlayer?.username ?? "The dealer"} is shuffling…`, `${dealerPlayer?.username ?? "ডিলার"} তাস বাটছে…`);
     }
     if (gameState.phase === "bidding") {
-      if (isMyTurn && !hasBid) {
-        return "Your turn! Place your bid below.";
-      }
-      return `Waiting for ${currentTurnPlayer?.username ?? "next player"} to place their bid...`;
+      if (isMyTurn && !hasBid) return t("Your bid. How much will you collect?", "তোমার ডাক। কত তুলবে?");
+      return t(`${currentTurnPlayer?.username ?? "Next player"} is sealing a bid…`, `${currentTurnPlayer?.username ?? "পরের জন"} ডাক দিচ্ছে…`);
+    }
+    if (gameState.phase === "challenge") {
+      const incoming = gameState.challenges?.some((c) => c.target_id === myUserId && c.status === "pending");
+      return incoming
+        ? t("You've been challenged!", "তোমাকে চ্যালেঞ্জ দেওয়া হয়েছে!")
+        : t("Bids are out · time to throw challenges", "ডাক খুলেছে · এবার চ্যালেঞ্জের সময়");
     }
     if (gameState.phase === "playing") {
+      if (winnerName)
+        return winnerName === "You"
+          ? t(`You take the trick · ${trickTotal}`, `হাত তোমার · ${trickTotal}`)
+          : t(`${winnerName} takes the trick · ${trickTotal}`, `${winnerName} হাত নিল · ${trickTotal}`);
       const lastPlay = gameState.current_trick[gameState.current_trick.length - 1];
-      if (lastPlay) {
-        const turnText = isMyTurn
-          ? "Your turn! Play a card."
-          : `Waiting for ${currentTurnPlayer?.username ?? "next player"}...`;
-        return `${lastPlay.username} threw Card ${lastPlay.card}. ${turnText}`;
-      } else {
-        if (isMyTurn) {
-          return "New trick started! You lead — play a card.";
-        }
-        return `New trick started! Waiting for ${currentTurnPlayer?.username ?? "next player"} to lead...`;
-      }
+      const turnText = isMyTurn
+        ? t("Your turn", "তোমার পালা")
+        : t(`${currentTurnPlayer?.username ?? "Next player"}'s turn`, `${currentTurnPlayer?.username ?? "পরের জন"}-এর পালা`);
+      if (lastPlay) return t(`${lastPlay.username} played ${lastPlay.card} · ${turnText}`, `${lastPlay.username} দিল ${lastPlay.card} · ${turnText}`);
+      return isMyTurn
+        ? t("New trick. You lead.", "নতুন হাত। তুমি শুরু করো।")
+        : t(`New trick · ${currentTurnPlayer?.username ?? "next player"} leads`, `নতুন হাত · ${currentTurnPlayer?.username ?? "পরের জন"} শুরু করবে`);
     }
-    if (gameState.phase === "scoring") {
-      return `Round ${gameState.current_round} ended. Reviewing scores...`;
-    }
+    if (gameState.phase === "scoring") return t(`Round ${gameState.current_round} is over`, `রাউন্ড ${gameState.current_round} শেষ`);
     return "";
   };
 
-  const entranceScale = tableEntrance.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1] });
-  const pulseGlowOpacity = activePulse.interpolate({ inputRange: [0, 1], outputRange: [0.25, 0.85] });
-  const pulseGlowScale = activePulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] });
   const turnBarWidth = turnBarAnim.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
   const turnBarColor = turnBarAnim.interpolate({
-    inputRange: [0, 0.17, 0.5, 1],
-    outputRange: ["#EF4444", "#EF4444", "#F59E0B", "#2DD4A8"],
+    inputRange: [0, 0.2, 0.5, 1],
+    outputRange: [palette.rubyText, palette.rubyText, palette.gold400, palette.gold200],
   });
   const bannerPlayer = gameState.phase === "dealing" ? dealerPlayer : currentTurnPlayer;
+  const actionPad = { paddingBottom: insets.bottom + space.md };
+  const statusText = getStatusText();
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={[styles.container, { paddingTop: insets.top + (Platform.OS === "web" ? 67 : 0) }]}
-    >
-      <LinearGradient colors={[colors.light.gradientStart, colors.light.gradientMid, colors.light.gradientEnd]} style={StyleSheet.absoluteFill} />
-      {/* Ambient top spotlight for premium depth */}
-      <LinearGradient
-        colors={["rgba(212,168,75,0.10)", "rgba(212,168,75,0.0)"]}
-        style={styles.ambientSpotlight}
-        pointerEvents="none"
-      />
-
-      <View style={styles.topBar}>
-        <Pressable
-          onPress={() => router.back()}
-          style={({ pressed }) => [styles.iconBtn, styles.exitBtn, pressed && { opacity: 0.7 }]}
-        >
-          <Ionicons name="close" size={18} color={colors.light.destructive} />
-        </Pressable>
-
-        <View style={styles.topCenter}>
-          <LinearGradient
-            colors={["#F6E09E", "#C99A3C"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.roundPill}
-          >
-            <Ionicons name="albums" size={11} color="#3A2A08" />
-            <Text style={styles.roundPillText}>ROUND {gameState.current_round}/{room?.total_rounds}</Text>
-          </LinearGradient>
-          
-        </View>
-
-        <View style={styles.topBarRight}>
-          <Pressable
-            onPress={syncGame}
-            disabled={isSyncing}
-            style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.7 }, isSyncing && { opacity: 0.5 }]}
-          >
-            {isSyncing
-              ? <ActivityIndicator size={14} color={colors.light.gold} />
-              : <Ionicons name="refresh" size={16} color={colors.light.gold} />}
-          </Pressable>
-          <Pressable
-            onPress={() => setMuted(!isMuted)}
-            style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.8 }]}
-          >
-            <Ionicons
-              name={isMuted ? "volume-mute" : "volume-high"}
-              size={16}
-              color={isMuted ? colors.light.mutedForeground : colors.light.gold}
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1, backgroundColor: palette.night }}>
+      <RoyalBackground style={{ paddingTop: insets.top }}>
+        {/* Top bar */}
+        <View style={styles.topBar}>
+          <IconButton icon="close" label={t("Leave game", "খেলা ছাড়ো")} onPress={() => router.back()} size={38} />
+          <View style={styles.roundWrap}>
+            <Caps>{t("Round", "রাউন্ড")}</Caps>
+            <RText style={styles.roundText} color={palette.gold200}>
+              {gameState.current_round}
+              <RText style={styles.roundOf} color={palette.textMuted}>
+                {" "}/ {room?.total_rounds}
+              </RText>
+            </RText>
+          </View>
+          <View style={styles.topBarRight}>
+            <IconButton icon={isSyncing ? "sync" : "refresh"} label={t("Refresh game", "রিফ্রেশ")} onPress={syncGame} size={38} />
+            <IconButton
+              icon={isMuted ? "volume-mute-outline" : "volume-high-outline"}
+              label={isMuted ? "Turn sound on" : "Mute sound"}
+              onPress={toggleMute}
+              size={38}
             />
-          </Pressable>
-          <Pressable
-            onPress={() => setScoreModalVisible(true)}
-            style={({ pressed }) => [styles.scoresBtn, pressed && { opacity: 0.8 }]}
-          >
-            <Ionicons name="trophy" size={15} color={colors.light.gold} />
-          </Pressable>
+            <IconButton icon="trophy-outline" label={t("Scores", "স্কোর")} onPress={() => setScoreModalVisible(true)} size={38} />
+          </View>
         </View>
-      </View>
 
-      {/* Turn indicator banner */}
-      <View
-        style={[
-          styles.turnBanner,
-          gameState.phase === "playing" && styles.turnBannerPlaying,
-          gameState.phase === "dealing" && styles.turnBannerDealing,
-        ]}
-      >
-        {bannerPlayer && (
-          <View style={styles.turnAvatarWrap}>
-            {bannerPlayer.avatar_url ? (
-              <Image source={{ uri: bannerPlayer.avatar_url }} style={styles.turnAvatar} />
-            ) : (
-              <View style={[styles.turnAvatar, styles.turnAvatarPlaceholder]}>
-                <Text style={styles.turnAvatarText}>{bannerPlayer.username.charAt(0).toUpperCase()}</Text>
+        {/* Turn banner */}
+        <View style={styles.bannerWrap}>
+          <GlassPanel radius={radius.pill} style={styles.banner} borderColor={isMyTurn && turnActive ? colors.hairlineStrong : undefined}>
+            {bannerPlayer && <Avatar name={bannerPlayer.username} uri={bannerPlayer.avatar_url} size={26} />}
+            <Reanimated.View key={statusText} entering={FadeIn.duration(260)} style={{ flex: 1 }}>
+              <RText variant="label" numberOfLines={1} color={isMyTurn && turnActive ? palette.gold200 : colors.text}>
+                {statusText}
+              </RText>
+            </Reanimated.View>
+            <RText variant="label" color={myScore < 0 ? colors.danger : palette.gold300}>
+              {myScore.toLocaleString()}
+            </RText>
+          </GlassPanel>
+        </View>
+
+        {tutorial === "1" && (
+          <TutorialCoach
+            top={64}
+            state={{
+              phase: gameState.phase,
+              isMyTurn,
+              isDealer,
+              hasBid,
+              collectedTotal: Object.values(gameState.tricks_collected).reduce((a, b) => a + (b ?? 0), 0),
+              trickCards: gameState.current_trick.length,
+              round: gameState.current_round,
+              totalRounds: room?.total_rounds ?? 1,
+            }}
+          />
+        )}
+
+        {showStaleBanner && (
+          <Pressable
+            onPress={() => {
+              setShowStaleBanner(false);
+              syncGame();
+            }}
+            style={styles.staleBanner}
+          >
+            <Ionicons name="cloud-offline-outline" size={14} color={palette.rubySoft} />
+            <RText variant="bodySmall" color={palette.rubyMist} style={{ flex: 1 }}>
+              {t("The table may be out of date. Tap to refresh.", "টেবিলের তথ্য পুরনো হতে পারে। রিফ্রেশ করতে চাপো।")}
+            </RText>
+            <Ionicons name="refresh" size={14} color={palette.rubySoft} />
+          </Pressable>
+        )}
+
+        {/* Table */}
+        <View style={styles.tableArea}>
+          <RoyalTable
+            players={players}
+            gameState={gameState}
+            myUserId={myUserId}
+            winnerId={completedWinnerId}
+            turnActive={!!turnActive}
+            onSeatLongPress={openHostMenu}
+            statusLabel={statusLabel}
+            fallbackTurnMs={TURN_SECONDS * 1000}
+            emotes={emotes}
+          />
+          {gameState.phase !== "scoring" && <EmoteBar onSend={onSendEmote} />}
+        </View>
+
+        {/* Hand */}
+        {showHandPanel && (
+          <View style={[styles.handPanel, isMyTurn && gameState.phase === "playing" && styles.handPanelLit]}>
+            <LinearGradient
+              colors={["rgba(46,12,25,0.0)", "rgba(46,12,25,0.92)", palette.night]}
+              locations={[0, 0.3, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+            {turnActive && isMyTurn && (
+              <View style={styles.turnTrack}>
+                <Animated.View style={[styles.turnFill, { width: turnBarWidth, backgroundColor: turnBarColor }]} />
               </View>
+            )}
+            <View style={styles.handHeader}>
+              <View style={styles.handTitle}>
+                <Caps>{t("Your hand", "তোমার হাত")}</Caps>
+                <Chip>
+                  <RText variant="label" style={{ fontSize: 11 }} color={palette.gold200}>
+                    {myHand.length}
+                  </RText>
+                </Chip>
+              </View>
+              {gameState.phase !== "dealing" && (
+                <View style={styles.handStats}>
+                  <HandStat label={t("Bid", "ডাক")} value={hasBid ? String(gameState.bids[myUserId]) : "–"} />
+                  <HandStat label={t("Taken", "তুলেছ")} value={String(myCollected)} gold={hasBid && myCollected >= (gameState.bids[myUserId] ?? 0)} />
+                </View>
+              )}
+            </View>
+            <HandCards
+              hand={myHand}
+              onPlayCard={playCard}
+              playable={gameState.phase === "playing" && isMyTurn && !isTrickTransitioning}
+              playingCard={playingCard}
+            />
+          </View>
+        )}
+
+        {/* Actions */}
+        {gameState.phase === "dealing" && (
+          <View style={[styles.actionPanel, actionPad]}>
+            {isDealer ? (
+              <RoyalButton
+                label={t("Shuffle & deal", "বেটে দাও")}
+                onPress={shuffleAndDeal}
+                loading={beginningBidding}
+                height={52}
+                icon={<Ionicons name="shuffle" size={17} color={colors.textOnGold} />}
+              />
+            ) : (
+              <WaitingLine text={t(`Waiting for ${dealerPlayer?.username ?? "the dealer"} to deal`, `${dealerPlayer?.username ?? "ডিলার"} তাস বাটার অপেক্ষা`)} />
             )}
           </View>
         )}
-        <Text style={styles.turnStatusText} numberOfLines={2}>
-          {getStatusText()}
-        </Text>
-      </View>
 
-      {/* Stale state banner — appears when it's your turn and no update received for 20s */}
-      {showStaleBanner && (
-        <Pressable
-          onPress={() => { setShowStaleBanner(false); syncGame(); }}
-          style={styles.staleBanner}
-        >
-          <Ionicons name="warning-outline" size={14} color="#F59E0B" />
-          <Text style={styles.staleBannerText}>Game may be out of sync — tap to refresh</Text>
-          <Ionicons name="refresh-outline" size={14} color="#F59E0B" />
-        </Pressable>
-      )}
-
-      {/* Central felt table area */}
-      <View style={styles.tableArea}>
-        <Animated.View style={[styles.tableContainer, { opacity: tableEntrance, transform: [{ perspective: 900 }, { scale: entranceScale }] }]}>
-          {/* Soft ambient glow that makes the table feel lit */}
-          <View style={styles.tableAmbientGlow} pointerEvents="none" />
-          {/* Drop shadow disc beneath the table for a floating 3D feel */}
-          <View style={styles.tableDropShadow} pointerEvents="none" />
-          {/* Metallic gold rim */}
-          <LinearGradient
-            colors={["#F4DD97", "#C79A3F", "#7C561F"]}
-            start={{ x: 0.15, y: 0 }}
-            end={{ x: 0.85, y: 1 }}
-            style={styles.tableRim}
-          />
-          {/* Inner felt surface (domed top→bottom) */}
-          <LinearGradient
-            colors={["#1F7A52", "#13593A", "#0A3221"]}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 1 }}
-            style={styles.tableFelt}
-          />
-          {/* Recessed edge shadow ring */}
-          <View style={styles.tableInnerShadow} pointerEvents="none" />
-          {/* Classic gold betting line */}
-          <View style={styles.tableBettingLine} pointerEvents="none" />
-          {/* Center highlight */}
-          <View style={styles.tableCenterGlow} pointerEvents="none" />
-
-          {/* Central phase status text inside the round table */}
-          {completedWinnerId ? (
-            <View style={styles.tableCenterDealing}>
-              <Text style={{ fontSize: 26, marginBottom: 2 }}>🏆</Text>
-              <Text style={[styles.tableCenterText, { color: colors.light.gold }]}>
-                {completedWinnerId === myUserId ? "You Win!" : `${players.find(pl => pl.clerk_user_id === completedWinnerId)?.username ?? "Winner"} wins!`}
-              </Text>
+        {gameState.phase === "bidding" && isMyTurn && !hasBid && (
+          <Reanimated.View entering={SlideInDown.springify().damping(18)} style={[styles.actionPanel, styles.bidPanel, actionPad]}>
+            <View style={styles.bidRow}>
+              <BidNudge label="−5" onPress={() => setBidInput(String(Math.max(0, (parseInt(bidInput, 10) || 0) - 5)))} />
+              <View style={styles.bidField}>
+                <TextInput
+                  style={styles.bidInput}
+                  value={bidInput}
+                  onChangeText={(t) => setBidInput(t.replace(/[^0-9]/g, ""))}
+                  keyboardType="number-pad"
+                  placeholder="0"
+                  placeholderTextColor={palette.textFaint}
+                  selectionColor={palette.gold300}
+                  maxLength={4}
+                  onSubmitEditing={submitBid}
+                  accessibilityLabel="Your bid"
+                />
+              </View>
+              <BidNudge label="+5" onPress={() => setBidInput(String((parseInt(bidInput, 10) || 0) + 5))} />
             </View>
-          ) : gameState.phase === "dealing" ? (
-            <View style={styles.tableCenterDealing}>
-              <Text style={styles.tableCenterEmoji}>🃏</Text>
-              <Text style={styles.tableCenterText}>Dealing</Text>
-            </View>
-          ) : gameState.phase === "bidding" ? (
-            <View style={styles.tableCenterDealing}>
-              <Text style={styles.tableCenterEmoji}>🤔</Text>
-              <Text style={styles.tableCenterText}>Bidding</Text>
-            </View>
-          ) : gameState.phase === "playing" && gameState.current_trick.length === 0 ? (
-            <View style={styles.tableCenterDealing}>
-              <Text style={styles.tableCenterEmoji}>🃏</Text>
-              <Text style={styles.tableCenterText}>Play Card</Text>
-            </View>
-          ) : null}
-
-          {/* Render players dynamically positioned around the round table */}
-          {players.map((p) => {
-            const total = players.length;
-            const myPlayerSeat = myPlayer?.seat_order ?? 0;
-            
-            // Calculate relative index starting from me (index 0)
-            const relativeIndex = (p.seat_order - myPlayerSeat + total) % total;
-            
-            // angleDeg: 90 is bottom (South). Stepping clockwise (90 + relIndex * 360 / total)
-            const angleDeg = 90 + (relativeIndex * 360) / total;
-            const angleRad = (angleDeg * Math.PI) / 180;
-            
-            // Center of table is (170, 170)
-            // Player slot positioned at radius 120
-            const left = 170 + 120 * Math.cos(angleRad) - 40; // width=80 -> offset 40
-            const top = 170 + 120 * Math.sin(angleRad) - 37.5; // height=75 -> offset 37.5
-            
-            // Played card positioned at radius 55
-            const cardLeft = 170 + 55 * Math.cos(angleRad) - 21; // width=42 -> offset 21
-            const cardTop = 170 + 55 * Math.sin(angleRad) - 29; // height=58 -> offset 29
-
-            const isActive = p.seat_order === gameState.current_turn_seat && gameState.phase !== "dealing";
-            const isMe = p.clerk_user_id === myUserId;
-            const isPlayerDealer = p.seat_order === gameState.dealer_seat;
-            const playerBid = gameState.bids[p.clerk_user_id];
-            const playerCollected = gameState.tricks_collected[p.clerk_user_id] ?? 0;
-            
-            // Check if this player has played a card in the current trick
-            const playedCardObj = gameState.current_trick.find((tc) => tc.clerk_user_id === p.clerk_user_id);
-
-            return (
-              <React.Fragment key={p.id}>
-                {/* Played Card */}
-                {gameState.phase === "playing" && playedCardObj && (() => {
-                  const suits = ["♠", "♥", "♣", "♦"];
-                  const suitColors = ["#111827", "#EF4444", "#111827", "#EF4444"];
-                  const suitIdx = playedCardObj.card % 4;
-                  return (
-                    <Animated.View 
-                      style={[
-                        styles.tablePlayedCard, 
-                        { 
-                          left: cardLeft, 
-                          top: cardTop,
-                          transform: [
-                            { scale: completedWinnerId === p.clerk_user_id ? trickScale : 1 }
-                          ],
-                          opacity: completedWinnerId ? trickOpacity : 1
-                        },
-                        completedWinnerId === p.clerk_user_id && styles.tablePlayedCardWinning
-                      ]}
-                    >
-                      <LinearGradient
-                        colors={["#FFFFFF", "#F3EFE0"]}
-                        style={StyleSheet.absoluteFillObject}
-                      />
-
-                      {/* Small suit watermark in center */}
-                      <View style={styles.tableCardCenterWatermarkContainer}>
-                        <Text style={[styles.tableCardCenterWatermark, { color: suitColors[suitIdx] }]}>
-                          {suits[suitIdx]}
-                        </Text>
-                      </View>
-
-                      <Text style={[styles.tablePlayedCardValue, { color: "#111827" }]}>
-                        {playedCardObj.card}
-                      </Text>
-
-                      {completedWinnerId === p.clerk_user_id && (
-                        <View style={styles.winningCardCrown}>
-                          <Ionicons name="trophy" size={10} color="#FFFFFF" />
-                        </View>
-                      )}
-                    </Animated.View>
-                  );
-                })()}
-
-                {/* Pulsing glow ring behind the active player */}
-                {isActive && (
-                  <Animated.View
-                    pointerEvents="none"
-                    style={[
-                      styles.playerSlotPulse,
-                      { left: left - 6, top: top - 6, opacity: pulseGlowOpacity, transform: [{ scale: pulseGlowScale }] },
-                    ]}
-                  />
+            {hint && (
+              <View style={styles.hintRow}>
+                <RText variant="bodySmall" color={palette.textMuted} style={{ flex: 1 }} numberOfLines={2}>
+                  {t(
+                    `Your hand: about ${hint.expected} points${hint.sureWinners ? ` · ${hint.sureWinners} strong card${hint.sureWinners === 1 ? "" : "s"}` : ""}`,
+                    `তোমার হাত: প্রায় ${hint.expected} পয়েন্ট${hint.sureWinners ? ` · ${hint.sureWinners}টা জোরালো তাস` : ""}`,
+                  )}
+                </RText>
+                <HintChip label={t(`Safe ${hint.safe}`, `নিরাপদ ${hint.safe}`)} onPress={() => setBidInput(String(hint.safe))} />
+                {hint.bold > hint.safe && (
+                  <HintChip label={t(`Bold ${hint.bold}`, `সাহসী ${hint.bold}`)} onPress={() => setBidInput(String(hint.bold))} bold />
                 )}
+              </View>
+            )}
+            <RoyalButton
+              label={t("Seal my bid", "ডাক সিল করো")}
+              onPress={submitBid}
+              disabled={!bidInput}
+              loading={submittingBid}
+              height={50}
+              icon={<Ionicons name="lock-closed" size={14} color={colors.textOnGold} />}
+            />
+          </Reanimated.View>
+        )}
 
-                {/* Player Slot Info */}
-                <View
-                  style={[
-                    styles.playerSlot,
-                    isMe && styles.playerSlotMe,
-                    isActive && styles.playerSlotActive,
-                    { left, top }
-                  ]}
-                >
-                  <View style={styles.playerSlotAvatarContainer}>
-                    {p.avatar_url ? (
-                      <Image source={{ uri: p.avatar_url }} style={styles.playerSlotAvatar} />
-                    ) : (
-                      <View style={[styles.playerSlotAvatar, styles.playerSlotAvatarPlaceholder]}>
-                        <Text style={styles.avatarPlaceholderText}>
-                          {p.username.charAt(0).toUpperCase()}
-                        </Text>
-                      </View>
-                    )}
-                    {isPlayerDealer && (
-                      <View style={styles.slotDealerDot}>
-                        <Text style={styles.slotDealerDotText}>D</Text>
-                      </View>
-                    )}
-                  </View>
-                  <View style={styles.playerSlotInfo}>
-                    <Text style={styles.playerSlotName} numberOfLines={1}>
-                      {isMe ? "You" : p.username}
-                    </Text>
-                    {gameState.phase !== "dealing" && (
-                      <Text style={styles.playerSlotPoints}>
-                        {gameState.phase === "bidding" && !gameState.bids_revealed
-                          ? (playerBid !== null ? "✓" : "…")
-                          : `B:${playerBid ?? "—"} W:${playerCollected}`}
-                      </Text>
-                    )}
-                  </View>
-                </View>
-              </React.Fragment>
-            );
-          })}
-        </Animated.View>
-      </View>
+        {gameState.phase === "bidding" && !isMyTurn && !hasBid && (
+          <View style={[styles.actionPanel, actionPad]}>
+            <WaitingLine text={t(`${currentTurnPlayer?.username ?? "Next player"} is bidding`, `${currentTurnPlayer?.username ?? "পরের জন"} ডাক দিচ্ছে`)} />
+          </View>
+        )}
 
-      {/* Hand panel */}
-      {showHandPanel && (
-        <View style={[styles.handPanel, isMyTurn && gameState.phase === "playing" && styles.handPanelGlow, { paddingBottom: insets.bottom + (Platform.OS === "web" ? 34 : 12) }]}>
-          {turnActive && (
-            <View style={styles.turnTimerTrack}>
-              <Animated.View style={[styles.turnTimerFill, { width: turnBarWidth, backgroundColor: turnBarColor }]} />
+        {gameState.phase === "bidding" && hasBid && !gameState.bids_revealed && (
+          <View style={[styles.actionPanel, actionPad]}>
+            <View style={styles.sealedRow}>
+              <WaxSeal size={22} animate={false} />
+              <RText variant="label" color={palette.textSoft} style={{ flexShrink: 1 }}>
+                {t(`Your bid of ${gameState.bids[myUserId]} is sealed. Waiting for the others.`, `তোমার ${gameState.bids[myUserId]} ডাক সিল হয়েছে। বাকিদের অপেক্ষা।`)}
+              </RText>
             </View>
-          )}
-          <View style={styles.handHeader}>
-            <View style={styles.handTitleWrap}>
-              <Ionicons name="albums" size={14} color={colors.light.gold} />
-              <Text style={styles.handTitle}>Your Hand</Text>
-              <View style={styles.handCountChip}>
-                <Text style={styles.handCountText}>{myHand.length}</Text>
+          </View>
+        )}
+
+        {gameState.phase === "challenge" && (
+          <ChallengePanel
+            gameState={gameState}
+            players={players}
+            myUserId={myUserId}
+            bottomInset={insets.bottom}
+            onThrow={(target) => challengeAction("challenge", { target_id: target }, "Could not throw the challenge")}
+            onAnswer={(accept) => challengeAction("challenge/respond", { accept }, "Could not answer the challenge")}
+            onDone={() => challengeAction("challenge/done", undefined, "Could not skip")}
+          />
+        )}
+
+        {gameState.phase === "playing" && isMyTurn && !isTrickTransitioning && (
+          <View style={[styles.actionPanel, actionPad]}>
+            <GoldText variant="label" align="center" style={{ fontSize: 13 }}>
+              {t("Your turn · tap a card to play", "তোমার পালা · একটা তাস ছোঁও")}
+            </GoldText>
+          </View>
+        )}
+
+        {/* Round results */}
+        {gameState.phase === "scoring" && (
+          <Reanimated.View entering={FadeIn.duration(300)} style={[StyleSheet.absoluteFill, styles.scrim]}>
+            <Reanimated.View entering={SlideInDown.springify().damping(18)} style={[styles.results, { paddingBottom: insets.bottom + space.lg }]}>
+              <LinearGradient colors={[...gradients.sheet.colors]} style={StyleSheet.absoluteFill} />
+              <View style={styles.resultsEdge} pointerEvents="none" />
+              <View style={{ alignItems: "center", gap: 2 }}>
+                <Caps color={palette.gold300}>
+                  {t(`Round ${gameState.current_round} of ${room?.total_rounds}`, `রাউন্ড ${gameState.current_round} / ${room?.total_rounds}`)}
+                </Caps>
+                <GoldText variant="title">{t("The reckoning", "হিসাব-নিকাশ")}</GoldText>
               </View>
-            </View>
-            {gameState.phase !== "dealing" && (
-              <View style={styles.statPillRow}>
-                <View style={styles.statPill}>
-                  <Text style={styles.statPillLabel}>BID</Text>
-                  <Text style={styles.statPillValue}>{gameState.bids[myUserId] !== null ? gameState.bids[myUserId] : "—"}</Text>
+              {hasRoast && (
+                <View style={styles.resultsTabs}>
+                  {(["scores", "roast"] as const).map((tab) => (
+                    <Pressable
+                      key={tab}
+                      onPress={() => setResultsTab(tab)}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: resultsTab === tab }}
+                      style={[styles.resultsTab, resultsTab === tab && styles.resultsTabOn]}
+                    >
+                      <RText variant="label" color={resultsTab === tab ? palette.night : palette.gold200}>
+                        {tab === "scores" ? t("Scores", "স্কোর") : t(`🔥 Roast (${roastTargets.length})`, `🔥 রোস্ট (${roastTargets.length})`)}
+                      </RText>
+                    </Pressable>
+                  ))}
                 </View>
-                <View style={[styles.statPill, styles.statPillWon]}>
-                  <Text style={styles.statPillLabel}>WON</Text>
-                  <Text style={[styles.statPillValue, { color: colors.light.win }]}>{myCollected}</Text>
-                </View>
-              </View>
-            )}
-          </View>
-          <HandCards hand={myHand} onPlayCard={playCard} playable={gameState.phase === "playing" && isMyTurn && !isTrickTransitioning} playingCard={playingCard} />
-        </View>
-      )}
-
-      {gameState.phase === "dealing" && isDealer && (
-        <View style={[styles.actionPanel, { paddingBottom: insets.bottom + 12 }]}>
-          <Pressable onPress={shuffleAndDeal} disabled={beginningBidding} style={[styles.primaryBtn, beginningBidding && styles.primaryBtnDisabled]}>
-            {beginningBidding ? <ActivityIndicator color={colors.light.background} size="small" /> : (
-              <><Ionicons name="shuffle" size={20} color={colors.light.background} /><Text style={styles.primaryBtnText}>Shuffle Cards</Text></>
-            )}
-          </Pressable>
-        </View>
-      )}
-
-      {gameState.phase === "dealing" && !isDealer && (
-        <View style={[styles.actionPanel, { paddingBottom: insets.bottom + 12 }]}>
-          <Text style={styles.waitingText}>Waiting for {dealerPlayer?.username ?? "dealer"} to shuffle the cards...</Text>
-        </View>
-      )}
-
-      {gameState.phase === "bidding" && isMyTurn && !hasBid && (
-        <View style={[styles.actionPanel, { paddingBottom: insets.bottom + 12 }]}>
-          <Text style={styles.actionTitle}>Your turn to bid</Text>
-          <View style={styles.bidRow}>
-            <TextInput style={styles.bidInput} value={bidInput} onChangeText={setBidInput} keyboardType="number-pad" placeholder="0" placeholderTextColor={colors.light.mutedForeground} />
-            <Pressable onPress={submitBid} disabled={submittingBid || !bidInput} style={[styles.bidBtn, (!bidInput || submittingBid) && styles.bidBtnDisabled]}>
-              {submittingBid ? <ActivityIndicator color={colors.light.background} size="small" /> : <Text style={styles.bidBtnText}>Lock In</Text>}
-            </Pressable>
-          </View>
-        </View>
-      )}
-
-      {gameState.phase === "bidding" && !isMyTurn && !hasBid && (
-        <View style={[styles.actionPanel, { paddingBottom: insets.bottom + 12 }]}>
-          <Text style={styles.waitingText}>Waiting for {currentTurnPlayer?.username ?? "next player"} to bid...</Text>
-        </View>
-      )}
-
-      {gameState.phase === "bidding" && hasBid && !gameState.bids_revealed && (
-        <View style={[styles.actionPanel, { paddingBottom: insets.bottom + 12 }]}>
-          <Text style={styles.waitingText}>Bid locked in. Waiting for remaining players...</Text>
-        </View>
-      )}
-
-      {gameState.phase === "playing" && isMyTurn && (
-        <View style={[styles.actionPanel, { paddingBottom: insets.bottom + 12 }]}>
-          <Text style={styles.yourTurnText}>Your turn — tap a card to play</Text>
-        </View>
-      )}
-
-      {gameState.waiting_for_player && (
-        <View style={[StyleSheet.absoluteFill, styles.waitingOverlay]}>
-          <View style={styles.waitingCard}>
-            <Text style={styles.waitingEmoji}>⏳</Text>
-            <Text style={styles.waitingTitle}>Waiting for {gameState.waiting_for_player.username}</Text>
-            <Text style={styles.waitingSubtitle}>They have {countdown ?? "..."} seconds to rejoin</Text>
-            {countdown !== null && (
-              <View style={styles.countdownBar}>
-                <View style={[styles.countdownFill, { width: `${(countdown / 120) * 100}%` as any }]} />
-              </View>
-            )}
-            <Text style={styles.waitingHint}>Game will continue automatically if they don't return</Text>
-          </View>
-        </View>
-      )}
-
-      {gameState.phase === "scoring" && (
-        <View style={[StyleSheet.absoluteFill, styles.scoringOverlay, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20 }]}>
-          <View style={styles.scoringSheet}>
-            <Text style={styles.scoringTitle}>Round {gameState.current_round} Results</Text>
-            
-            <View style={styles.scoringTable}>
-              <View style={styles.scoringHeaderRow}>
-                <Text style={[styles.scoringHeaderCell, { flex: 2 }]}>Player</Text>
-                <Text style={styles.scoringHeaderCell}>Bid</Text>
-                <Text style={styles.scoringHeaderCell}>Won</Text>
-                <Text style={styles.scoringHeaderCell}>Pts</Text>
-              </View>
-              {players.map(p => {
-                const bid = gameState.bids[p.clerk_user_id] ?? 0;
-                const won = gameState.tricks_collected[p.clerk_user_id] ?? 0;
-                const pts = won >= bid ? bid : 0;
-                return (
-                  <View key={p.id} style={styles.scoringRow}>
-                    <Text style={[styles.scoringCell, { flex: 2, fontWeight: "600" }]} numberOfLines={1}>{p.username}</Text>
-                    <Text style={styles.scoringCell}>{bid}</Text>
-                    <Text style={styles.scoringCell}>{won}</Text>
-                    <Text style={[styles.scoringCell, { fontWeight: "700", color: pts > 0 ? colors.light.win : colors.light.mutedForeground }]}>+{pts}</Text>
-                  </View>
-                );
-              })}
-            </View>
-
-            {room?.creator_id === myUserId ? (
-              <Pressable onPress={startNextRound} disabled={startingNextRound} style={[styles.primaryBtn, { marginTop: 20 }, startingNextRound && styles.primaryBtnDisabled]}>
-                {startingNextRound ? <ActivityIndicator color={colors.light.background} size="small" /> : <Text style={styles.primaryBtnText}>Start Next Round</Text>}
-              </Pressable>
-            ) : (
-              <Text style={[styles.waitingText, { marginTop: 20 }]}>Waiting for Host to start next round...</Text>
-            )}
-          </View>
-        </View>
-      )}
-
-      <Modal
-        transparent
-        visible={scoreModalVisible}
-        animationType="fade"
-        onRequestClose={() => setScoreModalVisible(false)}
-      >
-        <BlurView intensity={30} style={StyleSheet.absoluteFill} tint="dark">
-          <View style={styles.modalOverlay}>
-            <View style={styles.scoreModalCard}>
-              <View style={styles.scoreModalHeader}>
-                <Ionicons name="trophy" size={28} color={colors.light.gold} />
-                <Text style={styles.scoreModalTitle}>Total Scores</Text>
-              </View>
-
-              <View style={styles.scoreModalTable}>
-                <View style={styles.scoreModalHeaderRow}>
-                  <Text style={[styles.scoreModalHeaderCell, { flex: 2, textAlign: "left" }]}>Player</Text>
-                  <Text style={styles.scoreModalHeaderCell}>Seat</Text>
-                  <Text style={[styles.scoreModalHeaderCell, { textAlign: "right" }]}>Score</Text>
-                </View>
+              )}
+              {hasRoast && resultsTab === "roast" ? (
+                <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false}>
+                  <RoastStage
+                    key={`roast-${gameState.current_round}`}
+                    targets={roastTargets.map((uid) => {
+                      const p = players.find((x) => x.clerk_user_id === uid);
+                      return { id: uid, name: p?.username ?? "Player", avatar: p?.avatar_url };
+                    })}
+                    myUserId={myUserId}
+                    nameOf={(uid) => (uid === myUserId ? "You" : players.find((x) => x.clerk_user_id === uid)?.username ?? "Someone")}
+                    nicknames={gameState.nicknames}
+                    isHost={isHost}
+                    onDisableRoast={disableRoast}
+                  />
+                </ScrollView>
+              ) : (
+              <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: space.sm }} showsVerticalScrollIndicator={false}>
                 {[...players]
-                  .sort((a, b) => {
-                    const scoreA = gameState.scores[a.clerk_user_id] ?? 0;
-                    const scoreB = gameState.scores[b.clerk_user_id] ?? 0;
-                    return scoreB - scoreA;
-                  })
-                  .map((p) => {
-                    const score = gameState.scores[p.clerk_user_id] ?? 0;
+                  .sort((a, b) => (gameState.scores[b.clerk_user_id] ?? 0) - (gameState.scores[a.clerk_user_id] ?? 0))
+                  .map((p, i) => {
+                    const bid = gameState.bids[p.clerk_user_id] ?? 0;
+                    const won = gameState.tricks_collected[p.clerk_user_id] ?? 0;
+                    const made = won >= bid;
+                    const result = gameState.round_results?.find((r) => r.clerk_user_id === p.clerk_user_id);
+                    const pts = result ? result.points_earned : made ? bid : 0;
+                    const duels = result?.duels ?? [];
+                    const total = gameState.scores[p.clerk_user_id] ?? 0;
                     const isMe = p.clerk_user_id === myUserId;
                     return (
-                      <View key={p.id} style={[styles.scoreModalRow, isMe && styles.scoreModalRowMe]}>
-                        <View style={{ flex: 2, flexDirection: "row", alignItems: "center", gap: 6 }}>
-                          {p.avatar_url ? (
-                            <Image source={{ uri: p.avatar_url }} style={styles.scoreModalAvatar} />
-                          ) : (
-                            <View style={styles.scoreModalAvatarPlaceholder}>
-                              <Text style={styles.scoreModalAvatarText}>{p.username.charAt(0).toUpperCase()}</Text>
-                            </View>
-                          )}
-                          <Text style={[styles.scoreModalCellText, { textAlign: "left" }, isMe && { fontWeight: "700", color: colors.light.gold }]} numberOfLines={1}>
-                            {isMe ? "You" : p.username}
-                          </Text>
+                      <Rise key={p.id} index={i} delay={250}>
+                        <View style={[styles.resultRow, isMe && styles.resultRowMe]}>
+                          <Avatar name={p.username} uri={p.avatar_url} size={34} tone={made ? "gold" : "ruby"} />
+                          <View style={{ flex: 1 }}>
+                            <RText variant="label" numberOfLines={1} color={isMe ? palette.gold200 : colors.text}>
+                              {isMe ? t("You", "তুমি") : p.username}
+                            </RText>
+                            <RText variant="bodySmall" color={palette.textMuted}>
+                              {t(`Bid ${bid} · took ${won}`, `ডাক ${bid} · তুলেছে ${won}`)}
+                            </RText>
+                            {duels.map((d) => (
+                              <RText key={d.opponentId + d.role} variant="bodySmall" numberOfLines={1} style={{ fontSize: 11 }} color={d.won ? palette.gold300 : palette.rubyText}>
+                                ⚔️ {d.won ? t("Won", "জিতেছে") : t("Lost", "হেরেছে")} {t("duel vs", "লড়াই বনাম")} {d.opponentId === myUserId ? t("you", "তুমি") : d.opponentName} ({d.delta >= 0 ? "+" : "−"}
+                                {Math.abs(d.delta)}){d.role === "target" && d.won ? " · ×2" : ""}
+                              </RText>
+                            ))}
+                          </View>
+                          <Stamp label={made ? t("MADE", "পেরেছে") : t("MISSED", "পারেনি")} tone={made ? "gold" : "ruby"} size="sm" delay={450 + i * 140} />
+                          <View style={{ width: 62, alignItems: "flex-end" }}>
+                            <RText style={styles.resultPts} color={pts < 0 ? palette.rubyText : pts > 0 ? palette.gold200 : palette.textFaint}>
+                              {pts < 0 ? "−" : "+"}
+                              {Math.abs(pts)}
+                            </RText>
+                            <RText variant="bodySmall" color={total < 0 ? palette.rubyText : palette.textMuted} style={{ fontSize: 10 }}>
+                              {t(`${total.toLocaleString()} total`, `মোট ${total.toLocaleString()}`)}
+                            </RText>
+                          </View>
                         </View>
-                        <Text style={styles.scoreModalCellText}>{p.seat_order}</Text>
-                        <Text style={[styles.scoreModalCellText, { fontWeight: "700", color: colors.light.gold, textAlign: "right" }]}>{score} pts</Text>
-                      </View>
+                      </Rise>
                     );
                   })}
-              </View>
+              </ScrollView>
+              )}
 
-              <Pressable
-                onPress={() => setScoreModalVisible(false)}
-                style={({ pressed }) => [
-                  styles.scoreModalCloseBtn,
-                  pressed && { opacity: 0.8 },
-                ]}
-              >
-                <Text style={styles.scoreModalCloseText}>Close</Text>
-              </Pressable>
-            </View>
+              {(() => {
+                // Anyone can press Ready. The next round starts when every connected
+                // player is ready, or automatically when the server's timer runs out.
+                const ready = gameState.ready_players ?? [];
+                const iAmReady = ready.includes(myUserId);
+                const waitingOn = players.filter((p) => (p.status ?? "online") === "online" && !ready.includes(p.clerk_user_id)).length;
+                return iAmReady ? (
+                  <WaitingLine text={t(`Ready · waiting for ${waitingOn} more ${waitingOn === 1 ? "player" : "players"}`, `তৈরি · আরও ${waitingOn} জনের অপেক্ষা`)} />
+                ) : (
+                  <RoyalButton label={t("Ready for next round", "পরের রাউন্ডের জন্য তৈরি")} onPress={startNextRound} loading={startingNextRound} height={52} />
+                );
+              })()}
+            </Reanimated.View>
+          </Reanimated.View>
+        )}
+      </RoyalBackground>
+
+      {/* Running totals */}
+      <Sheet
+        visible={scoreModalVisible}
+        onClose={() => setScoreModalVisible(false)}
+        eyebrow={t(`Round ${gameState.current_round}`, `রাউন্ড ${gameState.current_round}`)}
+        title={t("Standings", "অবস্থান")}
+        footer={<RoyalButton label={t("Close", "বন্ধ")} variant="ghost" onPress={() => setScoreModalVisible(false)} style={{ flex: 1 }} />}
+      >
+        <ScrollView contentContainerStyle={{ gap: space.sm }} showsVerticalScrollIndicator={false}>
+          {[...players]
+            .sort((a, b) => (gameState.scores[b.clerk_user_id] ?? 0) - (gameState.scores[a.clerk_user_id] ?? 0))
+            .map((p, i) => {
+              const score = gameState.scores[p.clerk_user_id] ?? 0;
+              const isMe = p.clerk_user_id === myUserId;
+              return (
+                <View key={p.id} style={[styles.resultRow, isMe && styles.resultRowMe]}>
+                  <RText style={styles.standRank} color={i === 0 ? palette.gold300 : palette.textMuted}>
+                    {i + 1}
+                  </RText>
+                  <Avatar name={p.username} uri={p.avatar_url} size={34} status={p.status && p.status !== "online" ? p.status : undefined} />
+                  <RText variant="label" style={{ flex: 1 }} numberOfLines={1} color={isMe ? palette.gold200 : colors.text}>
+                    {isMe ? "You" : p.username}
+                  </RText>
+                  <RText variant="number" color={score < 0 ? colors.danger : palette.gold200}>
+                    {score.toLocaleString()}
+                  </RText>
+                </View>
+              );
+            })}
+        </ScrollView>
+      </Sheet>
+
+      {/* Host table controls (long-press a seat) */}
+      <Sheet visible={!!hostMenuPlayer} onClose={() => setHostMenuPlayer(null)} eyebrow={t("Table controls", "টেবিলের নিয়ন্ত্রণ")} title={hostMenuPlayer?.username}>
+        {hostMenuPlayer && (
+          <View style={{ gap: space.md }}>
+            <RText variant="bodySmall" color={palette.textMuted}>
+              {statusLabel(hostMenuPlayer.status ?? "online")}
+            </RText>
+            {(hostMenuPlayer.status ?? "online") !== "autopilot" && (hostMenuPlayer.status ?? "online") !== "left" && (
+              <RoyalButton
+                label={t("Let the bot play for them", "ওর হয়ে বট খেলুক")}
+                variant="glass"
+                icon={<Ionicons name="hardware-chip-outline" size={16} color={palette.gold300} />}
+                onPress={() => {
+                  const p = hostMenuPlayer;
+                  setHostMenuPlayer(null);
+                  hostAction(`/players/${p.clerk_user_id}/autopilot`, "Failed to switch to autopilot");
+                }}
+              />
+            )}
+            {(hostMenuPlayer.status ?? "online") !== "left" && (
+              <RoyalButton
+                label={t("Remove from the table", "টেবিল থেকে সরাও")}
+                variant="ghost"
+                icon={<Ionicons name="person-remove-outline" size={16} color={palette.gold300} />}
+                onPress={() => {
+                  const p = hostMenuPlayer;
+                  setHostMenuPlayer(null);
+                  hostAction(`/players/${p.clerk_user_id}/kick`, "Failed to remove player");
+                }}
+              />
+            )}
+            <RoyalButton
+              label={t("End game & save scores", "খেলা শেষ করো ও স্কোর রাখো")}
+              variant="ruby"
+              onPress={() => {
+                setHostMenuPlayer(null);
+                hostAction(`/end`, "Failed to end game");
+              }}
+            />
           </View>
-        </BlurView>
-      </Modal>
+        )}
+      </Sheet>
 
-      <Modal
-        transparent
+      <Dialog
         visible={quitModalVisible}
-        animationType="fade"
-        onRequestClose={() => {
+        onClose={() => {
           setQuitModalVisible(false);
           setQuitAction(null);
         }}
-      >
-        <BlurView intensity={30} style={StyleSheet.absoluteFill} tint="dark">
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalCard}>
-              <View style={styles.modalHeaderIcon}>
-                <Ionicons name="warning" size={32} color={colors.light.destructive} />
-              </View>
+        tone="ruby"
+        icon="exit-outline"
+        title={t("Leave the table?", "টেবিল ছেড়ে যাবে?")}
+        message={t(
+          "A bot plays your seat for the rest of the game so your friends can keep playing. Your score so far is kept, but you can't come back to this game.",
+          "বাকি খেলায় তোমার জায়গায় বট খেলবে, যাতে বন্ধুরা খেলা চালিয়ে যেতে পারে। এখন পর্যন্ত স্কোর থাকবে, কিন্তু এই খেলায় আর ফিরতে পারবে না।",
+        )}
+        footer={
+          <>
+            <RoyalButton
+              label={t("Stay", "থাকছি")}
+              variant="ghost"
+              onPress={() => {
+                setQuitModalVisible(false);
+                setQuitAction(null);
+              }}
+              style={{ flex: 1 }}
+            />
+            <RoyalButton label={t("Leave", "ছেড়ে যাও")} variant="ruby" onPress={confirmQuit} style={{ flex: 1 }} />
+          </>
+        }
+      />
 
-              <Text style={styles.modalTitle}>Quit Game?</Text>
-              <Text style={styles.modalDescription}>
-                Are you sure you want to quit? Leaving now will remove you from this game session and interrupt the match.
-              </Text>
-
-              <View style={styles.modalButtonRow}>
-                <Pressable
-                  onPress={() => {
-                    setQuitModalVisible(false);
-                    setQuitAction(null);
-                  }}
-                  style={({ pressed }) => [
-                    styles.modalCancelBtn,
-                    pressed && styles.modalBtnPressed
-                  ]}
-                >
-                  <Text style={styles.modalCancelText}>Cancel</Text>
-                </Pressable>
-
-                <Pressable
-                  onPress={confirmQuit}
-                  style={({ pressed }) => [
-                    styles.modalConfirmBtn,
-                    pressed && styles.modalBtnPressed
-                  ]}
-                >
-                  <Text style={styles.modalConfirmText}>Quit</Text>
-                </Pressable>
-              </View>
-            </View>
-          </View>
-        </BlurView>
-      </Modal>
+      <IrisReveal title={room?.name} subtitle={t(`Round ${gameState.current_round} of ${room?.total_rounds ?? "?"}`, `রাউন্ড ${gameState.current_round} / ${room?.total_rounds ?? "?"}`)} />
 
       {emojiBursts.map((e) => (
         <FloatingEmoji key={e.id} char={e.char} startX={e.startX} delay={e.delay} />
@@ -1351,594 +1297,167 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   );
 }
 
+function HandStat({ label, value, gold }: { label: string; value: string; gold?: boolean }) {
+  return (
+    <View style={styles.handStat}>
+      <Caps style={{ fontSize: 8 }}>{label}</Caps>
+      <RText style={styles.handStatValue} color={gold ? palette.gold200 : colors.text}>
+        {value}
+      </RText>
+    </View>
+  );
+}
+
+/** A tappable bid suggestion that fills the bid field. */
+function HintChip({ label, onPress, bold }: { label: string; onPress: () => void; bold?: boolean }) {
+  return (
+    <Pressable
+      onPress={() => {
+        Haptics.selectionAsync().catch(() => {});
+        onPress();
+      }}
+      accessibilityRole="button"
+      hitSlop={6}
+      style={({ pressed }) => [styles.hintChip, bold && styles.hintChipBold, pressed && { opacity: 0.7 }]}
+    >
+      <RText variant="label" style={{ fontSize: 12 }} color={bold ? palette.rubyMist : palette.gold200}>
+        {label}
+      </RText>
+    </Pressable>
+  );
+}
+
+function BidNudge({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={() => {
+        Haptics.selectionAsync().catch(() => {});
+        onPress();
+      }}
+      accessibilityLabel={label === "+5" ? "Raise bid by 5" : "Lower bid by 5"}
+      style={({ pressed }) => [styles.nudge, pressed && { transform: [{ scale: 0.92 }] }]}
+    >
+      <RText variant="label" color={palette.gold200}>
+        {label}
+      </RText>
+    </Pressable>
+  );
+}
+
+function WaitingLine({ text }: { text: string }) {
+  return (
+    <View style={styles.waitingLine}>
+      <ActivityIndicator size="small" color={palette.gold300} />
+      <RText variant="label" color={palette.textSoft} numberOfLines={2} style={{ flexShrink: 1 }}>
+        {text}
+      </RText>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.light.background },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
-  loadingText: { fontSize: 14, color: colors.light.mutedForeground, fontFamily: "Inter_400Regular" },
-
-  // Top Bar
-  topBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 14, paddingVertical: 10, gap: 8 },
-  topBarRight: { flexDirection: "row", alignItems: "center", gap: 8 },
-  iconBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.06)", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" },
-  exitBtn: { borderColor: "rgba(239,68,68,0.45)", backgroundColor: "rgba(239,68,68,0.1)" },
-  scoresBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: colors.light.goldGlow, borderWidth: 1, borderColor: "rgba(212,168,75,0.5)" },
-
-  topCenter: { flex: 1, alignItems: "center", gap: 5 },
-  roundPill: {
-    flexDirection: "row", alignItems: "center", gap: 5,
-    paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12,
-    shadowColor: colors.light.gold, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 6, elevation: 4,
-  },
-  roundPillText: { fontSize: 12, fontWeight: "800", color: "#3A2A08", fontFamily: "Inter_800ExtraBold", letterSpacing: 0.6 },
-  phaseChip: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 9, backgroundColor: colors.light.goldGlow, borderWidth: 1, borderColor: "rgba(212,168,75,0.35)" },
-  phaseChipPlaying: { backgroundColor: colors.light.emeraldGlow, borderColor: `${colors.light.accent}55` },
-  phaseChipDealing: { backgroundColor: colors.light.purpleGlow, borderColor: `${colors.light.purple}55` },
-  phaseDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.light.gold },
-  phaseChipText: { fontSize: 9.5, fontWeight: "700", color: colors.light.foreground, fontFamily: "Inter_700Bold", textTransform: "uppercase", letterSpacing: 0.6 },
-
-  staleBanner: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "rgba(245, 158, 11, 0.15)", marginHorizontal: 14, marginTop: 8, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 8, borderWidth: 1, borderColor: "rgba(245, 158, 11, 0.3)" },
-  staleBannerText: { fontSize: 12, fontWeight: "600", color: "#F59E0B", fontFamily: "Inter_600SemiBold", flex: 1, textAlign: "center" },
-
-  // Turn indicator banner
-  turnBanner: {
+  resultsTabs: { flexDirection: "row", alignSelf: "center", gap: 4, padding: 3, borderRadius: 999, borderWidth: 1, borderColor: colors.hairline },
+  resultsTab: { paddingHorizontal: 16, paddingVertical: 6, borderRadius: 999 },
+  resultsTabOn: { backgroundColor: palette.gold300 },
+  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.lg, paddingVertical: space.sm },
+  topBarRight: { flexDirection: "row", gap: space.sm },
+  roundWrap: { alignItems: "center", marginLeft: 46 },
+  roundText: { fontFamily: fonts.displayBold, fontSize: 24, lineHeight: 28 },
+  roundOf: { fontFamily: fonts.display, fontSize: 16 },
+  bannerWrap: { paddingHorizontal: space.lg },
+  banner: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingLeft: 6, paddingRight: space.lg, height: 40 },
+  staleBanner: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    marginHorizontal: 14,
-    marginTop: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 14,
-    backgroundColor: "rgba(20,24,41,0.92)",
-    borderWidth: 1,
-    borderColor: "rgba(212,168,75,0.35)",
-  },
-  turnBannerPlaying: { borderColor: `${colors.light.accent}55` },
-  turnBannerDealing: { borderColor: `${colors.light.purple}55` },
-  turnAvatarWrap: { width: 32, height: 32 },
-  turnAvatar: { width: 32, height: 32, borderRadius: 16, borderWidth: 1.5, borderColor: "rgba(244,221,151,0.6)" },
-  turnAvatarPlaceholder: { backgroundColor: colors.light.secondary, alignItems: "center", justifyContent: "center" },
-  turnAvatarText: { fontSize: 13, fontWeight: "800", color: colors.light.foreground, fontFamily: "Inter_800ExtraBold" },
-  turnStatusText: { flex: 1, fontSize: 13, fontWeight: "600", color: "#FFFFFF", fontFamily: "Inter_600SemiBold", lineHeight: 17 },
-
-  ambientSpotlight: {
-    position: "absolute",
-    top: 0, left: 0, right: 0,
-    height: 260,
-  },
-
-  // Central Table REDESIGN
-  tableArea: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "transparent",
-  },
-  tableContainer: {
-    width: 340,
-    height: 340,
-    justifyContent: "center",
-    alignItems: "center",
-    position: "relative",
-  },
-  // 3D premium felt table — concentric layers centered at (170,170)
-  tableAmbientGlow: {
-    position: "absolute",
-    width: 300, height: 300, borderRadius: 150,
-    top: 20, left: 20,
-    backgroundColor: "rgba(212,168,75,0.05)",
-    shadowColor: colors.light.gold,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.3,
-    shadowRadius: 45,
-  },
-  tableDropShadow: {
-    position: "absolute",
-    width: 244, height: 244, borderRadius: 122,
-    top: 58, left: 48,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.6,
-    shadowRadius: 22,
-    elevation: 10,
-  },
-  tableRim: {
-    position: "absolute",
-    width: 240, height: 240, borderRadius: 120,
-    top: 50, left: 50,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.45,
-    shadowRadius: 14,
-    elevation: 12,
-  },
-  tableFelt: {
-    position: "absolute",
-    width: 208, height: 208, borderRadius: 104,
-    top: 66, left: 66,
-  },
-  tableInnerShadow: {
-    position: "absolute",
-    width: 208, height: 208, borderRadius: 104,
-    top: 66, left: 66,
-    borderWidth: 13,
-    borderColor: "rgba(0,0,0,0.28)",
-  },
-  tableBettingLine: {
-    position: "absolute",
-    width: 184, height: 184, borderRadius: 92,
-    top: 78, left: 78,
-    borderWidth: 1.5,
-    borderColor: "rgba(244,221,151,0.28)",
-  },
-  tableCenterGlow: {
-    position: "absolute",
-    width: 130, height: 130, borderRadius: 65,
-    top: 105, left: 105,
-    backgroundColor: "rgba(255,255,255,0.05)",
-  },
-  tableCenterDealing: {
-    position: "absolute",
-    top: 110,
-    left: 110,
-    width: 120,
-    height: 120,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  tableCenterEmoji: {
-    fontSize: 24,
-  },
-  tableCenterText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: "#6EAB8B",
-    textTransform: "uppercase",
-    letterSpacing: 1.5,
-    textAlign: "center",
-    marginTop: 2,
-  },
-  tablePlayedCard: {
-    position: "absolute",
-    width: 44,
-    height: 60,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.5,
-    shadowRadius: 8,
-    elevation: 9,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.9)",
-    overflow: "hidden",
-  },
-  tableCardCenterWatermarkContainer: {
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    left: 0,
-    right: 0,
-    alignItems: "center",
-    justifyContent: "center",
-    opacity: 0.08,
-  },
-  tableCardCenterWatermark: {
-    fontSize: 30,
-  },
-  tablePlayedCardValue: {
-    fontSize: 18,
-    fontWeight: "800",
-    color: "#111827",
-    fontFamily: "Inter_800ExtraBold",
-  },
-  tablePlayedCardWinning: {
-    borderColor: colors.light.gold,
-    borderWidth: 2.5,
-    shadowColor: colors.light.gold,
-    shadowOpacity: 0.5,
-    shadowRadius: 10,
-    elevation: 8,
-  },
-  winningCardCrown: {
-    position: "absolute",
-    top: -8,
-    right: -8,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: colors.light.gold,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1.5,
-    borderColor: "#FFFFFF",
-  },
-
-  // Player Slot Info
-  playerSlotPulse: {
-    position: "absolute",
-    width: 92,
-    height: 87,
-    borderRadius: 18,
-    backgroundColor: "transparent",
-    borderWidth: 2,
-    borderColor: colors.light.gold,
-    shadowColor: colors.light.gold,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.9,
-    shadowRadius: 12,
-    elevation: 6,
-  },
-  playerSlot: {
-    position: "absolute",
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    width: 80,
-    height: 75,
-    backgroundColor: "rgba(20, 24, 41, 0.92)",
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-    padding: 4,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    elevation: 6,
-  },
-  playerSlotActive: {
-    borderColor: colors.light.gold,
-    backgroundColor: "rgba(212, 168, 75, 0.22)",
-    borderWidth: 1.5,
-  },
-  playerSlotMe: {
-    backgroundColor: "rgba(45, 212, 168, 0.16)",
-    borderColor: "rgba(45, 212, 168, 0.4)",
-  },
-  playerSlotAvatarContainer: {
-    position: "relative",
-    width: 32,
-    height: 32,
-    marginBottom: 4,
-  },
-  playerSlotAvatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: "rgba(244,221,151,0.55)",
-  },
-  playerSlotAvatarPlaceholder: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.light.secondary,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1.5,
-    borderColor: "rgba(244,221,151,0.45)",
-  },
-  avatarPlaceholderText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.light.foreground,
-  },
-  slotDealerDot: {
-    position: "absolute",
-    bottom: -2,
-    right: -2,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: colors.light.gold,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: colors.light.card,
-  },
-  slotDealerDotText: {
-    fontSize: 7,
-    fontWeight: "700",
-    color: colors.light.background,
-  },
-  playerSlotInfo: {
-    alignItems: "center",
-    width: "100%",
-  },
-  playerSlotName: {
-    fontSize: 9,
-    fontWeight: "700",
-    color: "#FFFFFF",
-    textAlign: "center",
-  },
-  playerSlotPoints: {
-    fontSize: 8,
-    fontWeight: "600",
-    color: colors.light.gold,
-    textAlign: "center",
-    marginTop: 1,
-  },
-
-  // Scores Modal Styles
-  scoreModalCard: {
-    backgroundColor: colors.light.card,
-    borderRadius: 24,
-    padding: 24,
-    width: "100%",
-    maxWidth: 320,
-    borderWidth: 1,
-    borderColor: colors.light.border,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.3,
-    shadowRadius: 20,
-    elevation: 10,
-  },
-  scoreModalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
     gap: 8,
-    marginBottom: 20,
-  },
-  scoreModalTitle: {
-    fontSize: 20,
-    fontWeight: "700",
-    color: colors.light.foreground,
-    fontFamily: "Inter_700Bold",
-  },
-  scoreModalTable: {
-    gap: 8,
-    marginBottom: 20,
-  },
-  scoreModalHeaderRow: {
-    flexDirection: "row",
-    paddingHorizontal: 8,
-    paddingBottom: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.light.border,
-  },
-  scoreModalHeaderCell: {
-    flex: 1,
-    fontSize: 11,
-    fontWeight: "600",
-    color: colors.light.mutedForeground,
-    fontFamily: "Inter_600SemiBold",
-    textAlign: "center",
-  },
-  scoreModalRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.light.background,
-    borderRadius: 12,
-    padding: 8,
+    marginHorizontal: space.lg,
+    marginTop: space.sm,
+    padding: space.sm,
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
+    backgroundColor: "rgba(142,27,54,0.3)",
     borderWidth: 1,
-    borderColor: colors.light.border,
+    borderColor: "rgba(255,107,134,0.35)",
   },
-  scoreModalRowMe: {
-    borderColor: colors.light.gold,
-    backgroundColor: "rgba(212, 175, 55, 0.05)",
+  tableArea: { flex: 1, alignItems: "center", justifyContent: "center" },
+  handPanel: { paddingTop: space.sm },
+  handPanelLit: { shadowColor: palette.gold300, shadowOpacity: 0.3, shadowRadius: 20, shadowOffset: { width: 0, height: -6 } },
+  turnTrack: { height: 3, marginHorizontal: space.xl, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.08)", overflow: "hidden" },
+  turnFill: { height: "100%", borderRadius: 2 },
+  handHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.xl, paddingTop: space.sm },
+  handTitle: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  handStats: { flexDirection: "row", gap: space.sm },
+  handStat: {
+    alignItems: "center",
+    minWidth: 54,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    backgroundColor: "rgba(0,0,0,0.3)",
   },
-  scoreModalCellText: {
+  handStatValue: { fontFamily: fonts.displayBold, fontSize: 18, lineHeight: 21 },
+  handEmptyWrap: { height: CARD_H + 44, alignItems: "center", justifyContent: "center" },
+  carouselItem: { width: ITEM_W, alignItems: "center", overflow: "visible" },
+  handCardPlayable: { ...shadow.goldGlow },
+  handCardPressed: { transform: [{ translateY: -10 }] },
+  actionPanel: { paddingHorizontal: space.xl, paddingTop: space.xs },
+  bidPanel: { gap: space.md },
+  bidRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  hintRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  hintChip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, borderWidth: 1, borderColor: palette.gold600 },
+  hintChipBold: { borderColor: palette.rubySoft },
+  bidField: {
     flex: 1,
-    fontSize: 13,
-    color: colors.light.foreground,
-    fontFamily: "Inter_400Regular",
-    textAlign: "center",
-  },
-  scoreModalAvatar: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-  },
-  scoreModalAvatarPlaceholder: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: colors.light.muted,
-    alignItems: "center",
+    height: 56,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.hairlineStrong,
+    backgroundColor: "rgba(10,2,6,0.5)",
     justifyContent: "center",
   },
-  scoreModalAvatarText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: colors.light.foreground,
-  },
-  scoreModalCloseBtn: {
-    backgroundColor: colors.light.gold,
-    borderRadius: 14,
-    paddingVertical: 14,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  scoreModalCloseText: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: colors.light.background,
-    fontFamily: "Inter_700Bold",
-  },
-
-  // Hand Panel
-  handPanel: {
-    backgroundColor: colors.light.cardElevated,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: 0,
-    paddingTop: 10,
-    gap: 0,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.35,
-    shadowRadius: 16,
-    elevation: 16,
-  },
-  handPanelGlow: { backgroundColor: "#1B2138" },
-  turnTimerTrack: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 4,
-    backgroundColor: "rgba(255,255,255,0.08)",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    overflow: "hidden",
-  },
-  turnTimerFill: {
-    height: "100%",
-    borderTopLeftRadius: 24,
-  },
-  handHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 14 },
-  handTitleWrap: { flexDirection: "row", alignItems: "center", gap: 6 },
-  handTitle: { fontSize: 13, fontWeight: "700", color: colors.light.foreground, fontFamily: "Inter_700Bold", letterSpacing: 0.3 },
-  handCountChip: { minWidth: 22, height: 20, paddingHorizontal: 6, borderRadius: 10, backgroundColor: colors.light.goldGlow, borderWidth: 1, borderColor: "rgba(212,168,75,0.4)", alignItems: "center", justifyContent: "center" },
-  handCountText: { fontSize: 11, fontWeight: "800", color: colors.light.gold, fontFamily: "Inter_800ExtraBold" },
-  statPillRow: { flexDirection: "row", gap: 8 },
-  statPill: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: colors.light.muted, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, borderWidth: 1, borderColor: colors.light.border },
-  statPillWon: { backgroundColor: colors.light.emeraldGlow, borderColor: `${colors.light.win}40` },
-  statPillLabel: { fontSize: 9, fontWeight: "700", color: colors.light.mutedForeground, fontFamily: "Inter_700Bold", letterSpacing: 0.5 },
-  statPillValue: { fontSize: 14, fontWeight: "800", color: colors.light.foreground, fontFamily: "Inter_800ExtraBold" },
-  carouselItem: {
-    width: ITEM_W,
-    alignItems: "center",
-    justifyContent: "flex-end",
-  },
-  handEmptyWrap: {
-    height: CARD_H + 40,
-    width: "100%",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  handCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 14,
-    width: CARD_W,
-    height: CARD_H,
+  bidInput: { textAlign: "center", color: palette.gold100, fontFamily: fonts.displayBold, fontSize: 30, paddingVertical: 0 },
+  nudge: {
+    width: 56,
+    height: 56,
+    borderRadius: radius.lg,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "rgba(15,23,42,0.22)",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.4,
-    shadowRadius: 10,
-    elevation: 8,
-    position: "relative",
+    borderColor: colors.hairline,
+    backgroundColor: "rgba(227,195,132,0.07)",
+  },
+  sealedRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, paddingVertical: space.sm },
+  waitingLine: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, paddingVertical: space.md },
+  scrim: { backgroundColor: "rgba(10,2,6,0.7)", justifyContent: "flex-end", zIndex: 50 },
+  results: {
+    maxHeight: "86%",
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
     overflow: "hidden",
+    paddingHorizontal: space.xl,
+    paddingTop: space.xl,
+    gap: space.lg,
   },
-  handCardPlayable: {
-    borderColor: "#E7C25C",
-    borderWidth: 1.5,
+  resultsEdge: {
+    ...StyleSheet.absoluteFillObject,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    borderColor: colors.hairlineStrong,
   },
-  handCardDisabled: {
-    opacity: 1,
-  },
-  handCardPressed: {
-    borderColor: "#2DD4A8",
-    borderWidth: 2,
-  },
-  cardSheen: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    height: "45%",
-    borderTopLeftRadius: 14,
-    borderTopRightRadius: 14,
-    opacity: 0.5,
-  },
-  cardCornerTop: {
-    position: "absolute",
-    top: 6,
-    left: 8,
+  resultRow: {
+    flexDirection: "row",
     alignItems: "center",
+    gap: space.md,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.md,
+    borderRadius: radius.lg,
+    backgroundColor: "rgba(255,255,255,0.03)",
   },
-  cardCornerBottom: {
-    position: "absolute",
-    bottom: 6,
-    right: 8,
-    alignItems: "center",
-    transform: [{ rotate: "180deg" }],
-  },
-  cornerValue: {
-    fontSize: 12,
-    fontWeight: "800",
-    fontFamily: "Inter_800ExtraBold",
-    lineHeight: 13,
-  },
-  cornerSuit: {
-    fontSize: 11,
-    marginTop: 1,
-  },
-  centerWatermarkContainer: {
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    left: 0,
-    right: 0,
-    alignItems: "center",
-    justifyContent: "center",
-    opacity: 0.1,
-  },
-  centerWatermark: {
-    fontSize: 46,
-  },
-  cardValue: {
-    fontSize: 26,
-    fontWeight: "800",
-    fontFamily: "Inter_800ExtraBold",
-  },
-  noCardsText: { fontSize: 13, color: colors.light.mutedForeground, fontStyle: "italic", alignSelf: "center" },
-
-  // Action Panels
-  actionPanel: { backgroundColor: colors.light.card, borderTopWidth: 1, borderTopColor: colors.light.border, padding: 16, gap: 8 },
-  actionTitle: { fontSize: 16, fontWeight: "700", color: colors.light.foreground, fontFamily: "Inter_700Bold" },
-  bidRow: { flexDirection: "row", gap: 12, marginTop: 4 },
-  bidInput: { flex: 1, backgroundColor: colors.light.input, borderWidth: 1, borderColor: colors.light.border, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, fontSize: 24, color: colors.light.foreground, fontFamily: "Inter_700Bold", textAlign: "center" },
-  bidBtn: { backgroundColor: colors.light.gold, borderRadius: 14, paddingHorizontal: 28, alignItems: "center", justifyContent: "center" },
-  bidBtnDisabled: { opacity: 0.35 },
-  bidBtnText: { fontSize: 15, fontWeight: "700", color: colors.light.background, fontFamily: "Inter_700Bold" },
-  primaryBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: colors.light.gold, borderRadius: 14, paddingVertical: 16 },
-  primaryBtnDisabled: { opacity: 0.5 },
-  primaryBtnText: { fontSize: 16, fontWeight: "700", color: colors.light.background, fontFamily: "Inter_700Bold" },
-  waitingText: { fontSize: 14, color: colors.light.mutedForeground, textAlign: "center", paddingVertical: 8 },
-  yourTurnText: { fontSize: 14, fontWeight: "700", color: colors.light.gold, textAlign: "center", fontFamily: "Inter_700Bold" },
-
-  // Scoring Overlay
-  scoringOverlay: { backgroundColor: "rgba(0,0,0,0.85)", justifyContent: "center", paddingHorizontal: 20, zIndex: 100 },
-  scoringSheet: { backgroundColor: colors.light.card, borderRadius: 24, padding: 24, borderWidth: 1, borderColor: colors.light.border },
-  scoringTitle: { fontSize: 20, fontWeight: "700", color: colors.light.foreground, fontFamily: "Inter_700Bold", textAlign: "center", marginBottom: 20 },
-  scoringTable: { gap: 8 },
-  scoringHeaderRow: { flexDirection: "row", paddingHorizontal: 12, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: colors.light.border },
-  scoringHeaderCell: { flex: 1, fontSize: 12, fontWeight: "600", color: colors.light.mutedForeground, fontFamily: "Inter_600SemiBold", textAlign: "center" },
-  scoringRow: { flexDirection: "row", alignItems: "center", backgroundColor: colors.light.background, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: colors.light.border },
-  scoringCell: { flex: 1, fontSize: 14, color: colors.light.foreground, fontFamily: "Inter_400Regular", textAlign: "center" },
-
-  // Quit Modal
-  modalOverlay: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "rgba(0,0,0,0.6)", padding: 24 },
-  modalCard: { backgroundColor: colors.light.card, borderRadius: 24, padding: 28, width: "100%", maxWidth: 320, alignItems: "center", borderWidth: 1, borderColor: colors.light.border, shadowColor: "#000", shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.3, shadowRadius: 20, elevation: 10 },
-  modalHeaderIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: `${colors.light.destructive}15`, justifyContent: "center", alignItems: "center", marginBottom: 16 },
-  modalTitle: { fontSize: 20, fontWeight: "700", color: colors.light.foreground, fontFamily: "Inter_700Bold", marginBottom: 8, textAlign: "center" },
-  modalDescription: { fontSize: 14, color: colors.light.mutedForeground, fontFamily: "Inter_400Regular", lineHeight: 20, textAlign: "center", marginBottom: 24 },
-  modalButtonRow: { flexDirection: "row", gap: 12, width: "100%" },
-  modalCancelBtn: { flex: 1, paddingVertical: 14, borderRadius: 14, backgroundColor: colors.light.input, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.light.border },
-  modalCancelText: { fontSize: 15, fontWeight: "600", color: colors.light.foreground, fontFamily: "Inter_600SemiBold" },
-  modalConfirmBtn: { flex: 1, paddingVertical: 14, borderRadius: 14, backgroundColor: colors.light.destructive, alignItems: "center", justifyContent: "center" },
-  modalConfirmText: { fontSize: 15, fontWeight: "600", color: "#FFFFFF", fontFamily: "Inter_600SemiBold" },
-  modalBtnPressed: { opacity: 0.85 },
-
-  // Waiting / Rejoin Overlay
-  waitingOverlay: { backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "center", alignItems: "center", zIndex: 90, padding: 24 },
-  waitingCard: { backgroundColor: colors.light.card, borderRadius: 24, padding: 28, width: "100%", maxWidth: 320, alignItems: "center", gap: 8, borderWidth: 1, borderColor: colors.light.border },
-  waitingEmoji: { fontSize: 40, marginBottom: 4 },
-  waitingTitle: { fontSize: 18, fontWeight: "700", color: colors.light.foreground, fontFamily: "Inter_700Bold", textAlign: "center" },
-  waitingSubtitle: { fontSize: 14, color: colors.light.gold, fontFamily: "Inter_600SemiBold", textAlign: "center" },
-  countdownBar: { width: "100%", height: 6, backgroundColor: colors.light.muted, borderRadius: 3, marginTop: 8, overflow: "hidden" },
-  countdownFill: { height: "100%", backgroundColor: colors.light.gold, borderRadius: 3 },
-  waitingHint: { fontSize: 11, color: colors.light.mutedForeground, textAlign: "center", fontFamily: "Inter_400Regular", marginTop: 4 },
+  resultRowMe: { backgroundColor: "rgba(227,195,132,0.09)" },
+  resultPts: { fontFamily: fonts.displayBold, fontSize: 20, lineHeight: 23 },
+  standRank: { fontFamily: fonts.displayBold, fontSize: 18, width: 20, textAlign: "center" },
 });
-

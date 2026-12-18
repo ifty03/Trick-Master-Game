@@ -1,37 +1,51 @@
 import React, { useState } from "react";
-import {
-  View,
-  Text,
-  Pressable,
-  StyleSheet,
-  Switch,
-  Modal,
-  ScrollView,
-  Platform,
-  ActivityIndicator,
-  Alert,
-  Image,
-} from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
-import { useUser, useAuth } from "@clerk/expo";
+import { useAuth, useUser } from "@clerk/expo";
 import * as ImagePicker from "expo-image-picker";
 import * as Haptics from "expo-haptics";
-import colors from "@/constants/colors";
+import Constants from "expo-constants";
 import { useVoiceSettings } from "@/lib/voiceHelper";
+import { bidHintsPref, musicPref, phoneVoicePref, reduceMotionPref, soundEffectsPref, tutorialDonePref, usePref } from "@/lib/prefs";
+import { useLang, useT } from "@/lib/i18n";
+import { playSound } from "@/lib/sound";
+import { say } from "@/lib/voiceHelper";
 import { apiFetch } from "@/lib/api";
 import UserProfileWrapper from "@/components/UserProfileWrapper";
-import CustomAlert from "@/components/CustomAlert";
+import {
+  Avatar,
+  Caps,
+  Dialog,
+  GlassPanel,
+  GoldText,
+  JaliPattern,
+  Rise,
+  RoyalBackground,
+  RoyalButton,
+  RText,
+  ScreenHeader,
+  Sheet,
+  Toggle,
+} from "@/components/royal";
+import { colors, palette, radius, space } from "@/theme/tokens";
+import { unregisterPush } from "@/lib/push";
 
 export default function SettingsScreen() {
+  const t = useT();
+  const [lang, setLang] = useLang();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useUser();
   const { signOut } = useAuth();
 
   const { isMuted, setMuted } = useVoiceSettings();
+  const [reduceMotion, setReduceMotion] = usePref(reduceMotionPref);
+  const [music, setMusic] = usePref(musicPref);
+  const [bidHints, setBidHints] = usePref(bidHintsPref);
+  const [phoneVoice, setPhoneVoice] = usePref(phoneVoicePref);
+  const [soundFx, setSoundFx] = usePref(soundEffectsPref);
 
   const [updatingAvatar, setUpdatingAvatar] = useState(false);
 
@@ -55,7 +69,7 @@ export default function SettingsScreen() {
   const handlePickAvatar = async () => {
     const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permissionResult.granted) {
-      showAlert("error", "Permission Denied", "We need access to your photos to upload a profile picture.");
+      showAlert("error", t("Permission denied", "অনুমতি নেই"), t("We need access to your photos to upload a profile picture.", "প্রোফাইল ছবির জন্য তোমার ছবিগুলো দেখার অনুমতি লাগবে।"));
       return;
     }
 
@@ -96,10 +110,10 @@ export default function SettingsScreen() {
       });
 
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      showAlert("success", "Success", "Profile image updated successfully!");
+      showAlert("success", t("Done", "হয়ে গেছে"), t("Profile image updated.", "প্রোফাইল ছবি বদলানো হয়েছে।"));
     } catch (e: any) {
       console.error("Avatar update error:", e);
-      showAlert("error", "Error", e?.message || "Failed to update profile image");
+      showAlert("error", t("Error", "সমস্যা"), e?.message || t("Failed to update profile image", "প্রোফাইল ছবি বদলানো গেল না"));
     } finally {
       setUpdatingAvatar(false);
     }
@@ -119,10 +133,17 @@ export default function SettingsScreen() {
   const handleToggleVoice = (value: boolean) => {
     // Note: voice mute state is stored as "isMuted". So if voice is ENABLED, isMuted is FALSE.
     setMuted(!value);
+    if (value) say("youWonTrick"); // a sample, so you hear what it sounds like
+  };
+
+  const handleToggleSounds = (value: boolean) => {
+    setSoundFx(value);
+    if (value) playSound("turn");
   };
 
   const handleLogout = async () => {
     try {
+      await unregisterPush();
       await signOut();
       router.replace("/(auth)/sign-in");
     } catch (err) {
@@ -143,515 +164,380 @@ export default function SettingsScreen() {
       console.error("Delete account error:", e);
       setDeleting(false);
       setDeleteVisible(false);
-      showAlert("error", "Error", e?.message || "Failed to delete account. Please try again.");
+      showAlert("error", t("Error", "সমস্যা"), e?.message || t("Failed to delete account. Please try again.", "অ্যাকাউন্ট মোছা গেল না। আবার চেষ্টা করো।"));
     }
   };
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top + (Platform.OS === "web" ? 67 : 0) }]}>
-      <LinearGradient
-        colors={[colors.light.gradientStart, colors.light.gradientMid, colors.light.gradientEnd]}
-        style={StyleSheet.absoluteFill}
-      />
+    <RoyalBackground>
+      <View style={{ flex: 1, paddingTop: insets.top }}>
+        <ScreenHeader title={t("Settings", "সেটিংস")} onBack={() => router.back()} />
 
-      {/* Header */}
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={20} color={colors.light.foreground} />
-        </Pressable>
-        <Text style={styles.headerTitle}>Settings</Text>
-        <View style={{ width: 40 }} />
+        <ScrollView
+          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Profile */}
+          <Rise delay={60}>
+            <GlassPanel radius={26} style={styles.profile}>
+              <JaliPattern opacity={0.06} spacing={14} />
+              <Pressable
+                onPress={handlePickAvatar}
+                disabled={updatingAvatar}
+                accessibilityLabel="Change profile picture"
+                style={styles.avatarWrap}
+              >
+                <Avatar name={username} uri={user?.imageUrl} size={84} />
+                <View style={styles.cameraBadge}>
+                  {updatingAvatar ? (
+                    <ActivityIndicator size="small" color={colors.textOnGold} />
+                  ) : (
+                    <Ionicons name="camera" size={13} color={colors.textOnGold} />
+                  )}
+                </View>
+              </Pressable>
+              <GoldText variant="title" align="center" sheen={false}>
+                {username}
+              </GoldText>
+              <RText variant="bodySmall" color={palette.textMuted} numberOfLines={1}>
+                {email}
+              </RText>
+            </GlassPanel>
+          </Rise>
+
+          <Rise delay={120}>
+            <UserProfileWrapper />
+          </Rise>
+
+          <Rise delay={160} style={styles.section}>
+            <Caps style={styles.sectionLabel}>{t("Game", "খেলা")}</Caps>
+            <GlassPanel radius={radius.xl}>
+              <Row
+                icon="language-outline"
+                label={t("Language", "ভাষা")}
+                sub={t("English or Bangla", "ইংরেজি বা বাংলা")}
+                right={
+                  <View style={styles.langSwitch} accessibilityRole="radiogroup">
+                    {(["en", "bn"] as const).map((l) => (
+                      <Pressable
+                        key={l}
+                        onPress={() => setLang(l)}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: lang === l }}
+                        accessibilityLabel={l === "en" ? "English" : "Bangla"}
+                        style={[styles.langOpt, lang === l && styles.langOptOn]}
+                      >
+                        <RText variant="label" style={{ fontSize: 12 }} color={lang === l ? palette.night : palette.gold200}>
+                          {l === "en" ? "EN" : "বাংলা"}
+                        </RText>
+                      </Pressable>
+                    ))}
+                  </View>
+                }
+              />
+              <View style={styles.divider} />
+              <Row
+                icon="musical-notes-outline"
+                label={t("Sound effects", "সাউন্ড")}
+                sub={t("Tabla, cards, coins and bells", "তবলা, তাস, পয়সা আর ঘণ্টা")}
+                right={<Toggle value={soundFx} onChange={handleToggleSounds} />}
+              />
+              <View style={styles.divider} />
+              <Row
+                icon="headset-outline"
+                label={t("Background music", "পেছনের সুর")}
+                sub={t("Soft tabla and sitar while you play", "খেলার সময় হালকা তবলা আর সেতার")}
+                right={<Toggle value={music} onChange={setMusic} />}
+              />
+              <View style={styles.divider} />
+              <Row
+                icon="mic-outline"
+                label={t("Bengali announcer", "বাংলা ধারাভাষ্য")}
+                sub={t("Calls your turn, big bids and tricks", "তোমার পালা, বড় ডাক আর হাত জেতা বলে দেয়")}
+                right={<Toggle value={!isMuted} onChange={handleToggleVoice} />}
+              />
+              <View style={styles.divider} />
+              <Row
+                icon="phone-portrait-outline"
+                label={t("Phone voice", "ফোনের কণ্ঠ")}
+                sub={t("Read lines aloud when there's no recording", "রেকর্ডিং না থাকলে ফোনের কণ্ঠে বলবে")}
+                right={<Toggle value={phoneVoice} onChange={setPhoneVoice} />}
+              />
+              <View style={styles.divider} />
+              <Row
+                icon="bulb-outline"
+                label={t("Bid hints", "ডাকের পরামর্শ")}
+                sub={t("Safe and bold bids from your hand", "তোমার হাত দেখে নিরাপদ আর সাহসী ডাক")}
+                right={<Toggle value={bidHints} onChange={setBidHints} />}
+              />
+              <View style={styles.divider} />
+              <Row
+                icon="sparkles-outline"
+                label={t("Reduce motion", "কম অ্যানিমেশন")}
+                sub={t("Calmer animations and fewer effects", "শান্ত অ্যানিমেশন, কম ইফেক্ট")}
+                right={<Toggle value={reduceMotion} onChange={setReduceMotion} />}
+              />
+            </GlassPanel>
+          </Rise>
+
+          <Rise delay={200} style={styles.section}>
+            <Caps style={styles.sectionLabel}>{t("Help & legal", "সাহায্য ও নিয়মকানুন")}</Caps>
+            <GlassPanel radius={radius.xl}>
+              <Row icon="book-outline" label={t("How to play", "কীভাবে খেলবে")} sub={t("Bidding, tricks and scoring", "ডাক, হাত আর স্কোর")} onPress={() => setRulesVisible(true)} />
+              <View style={styles.divider} />
+              <Row
+                icon="school-outline"
+                label={t("Play the guided game", "শেখার খেলা খেলো")}
+                sub={t("A short game against bots, with tips", "টিপস সহ বটের সাথে ছোট খেলা")}
+                onPress={() => {
+                  tutorialDonePref.set(false);
+                  router.back(); // the lobby shows the guided-game card again
+                }}
+              />
+              <View style={styles.divider} />
+              <Row icon="document-text-outline" label={t("Terms & conditions", "শর্তাবলি")} onPress={() => setTermsVisible(true)} />
+              <View style={styles.divider} />
+              <Row icon="shield-checkmark-outline" label={t("Privacy policy", "গোপনীয়তা নীতি")} onPress={() => setPrivacyVisible(true)} />
+            </GlassPanel>
+          </Rise>
+
+          <Rise delay={240} style={styles.section}>
+            <Caps style={styles.sectionLabel}>{t("Account", "অ্যাকাউন্ট")}</Caps>
+            <GlassPanel radius={radius.xl}>
+              <Row icon="log-out-outline" label={t("Sign out", "সাইন আউট")} onPress={handleLogout} />
+              <View style={styles.divider} />
+              <Row
+                icon="trash-outline"
+                label={t("Delete account", "অ্যাকাউন্ট মুছে ফেলো")}
+                sub={t("Permanently removes your account and data", "তোমার অ্যাকাউন্ট ও তথ্য চিরতরে মুছে যাবে")}
+                danger
+                onPress={() => setDeleteVisible(true)}
+              />
+            </GlassPanel>
+          </Rise>
+
+          <RText variant="bodySmall" color={palette.textFaint} align="center" style={{ marginTop: space.md }}>
+            Trick Master · version {Constants.expoConfig?.version ?? "—"}
+          </RText>
+        </ScrollView>
       </View>
 
-      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 20 }]} showsVerticalScrollIndicator={false}>
-        {/* Profile Card */}
-        <View style={styles.profileCard}>
-          <Pressable onPress={handlePickAvatar} disabled={updatingAvatar} style={styles.avatarPressable}>
-            {updatingAvatar ? (
-              <View style={styles.avatarLoadingContainer}>
-                <ActivityIndicator color={colors.light.gold} size="small" />
-              </View>
-            ) : user?.imageUrl ? (
-              <Image source={{ uri: user.imageUrl }} style={styles.profileAvatarImage} />
-            ) : (
-              <LinearGradient
-                colors={[colors.light.gold, colors.light.goldLight]}
-                style={styles.profileAvatarGradient}
-              >
-                <Text style={styles.profileAvatarText}>
-                  {username.charAt(0).toUpperCase()}
-                </Text>
-              </LinearGradient>
+      <Sheet
+        visible={rulesVisible}
+        onClose={() => setRulesVisible(false)}
+        eyebrow={t("Rules of the table", "টেবিলের নিয়ম")}
+        title={t("How to play", "কীভাবে খেলবে")}
+      >
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.doc}>
+          <DocSection title={t("The deck", "তাস")}>
+            {t(
+              "Every card is a number in steps of 5 (5, 10, 15 …). There are no suits: the higher number is always stronger.",
+              "প্রতিটা তাস ৫-এর ঘরের একটা সংখ্যা (৫, ১০, ১৫ …)। কোনো রং নেই: বড় সংখ্যাই সবসময় জোরালো।",
             )}
-            <View style={styles.cameraIconBadge}>
-              <Ionicons name="camera" size={10} color={colors.light.background} />
-            </View>
-          </Pressable>
-          <View style={styles.profileInfo}>
-            <Text style={styles.profileUsername}>{username}</Text>
-            <Text style={styles.profileEmail} numberOfLines={1}>{email}</Text>
-            <Text style={styles.profileHelpText}>Tap image to change</Text>
-          </View>
-        </View>
+          </DocSection>
+          <DocSection title={t("1 · Deal", "১ · বাটা")}>
+            {t(
+              "The dealer shuffles and deals everyone the same number of cards. The dealer moves one seat each round.",
+              "যে বাটে সে তাস মিশিয়ে সবাইকে সমান তাস দেয়। প্রতি রাউন্ডে বাটার পালা এক আসন সরে।",
+            )}
+          </DocSection>
+          <DocSection title={t("2 · Bid", "২ · ডাক")}>
+            {t(
+              "Look at your hand and bid how many points you think you will collect. Bids stay sealed until everyone has bid.",
+              "হাত দেখে ডাকো, কত পয়েন্ট তুলতে পারবে বলে মনে হয়। সবার ডাক শেষ না হওয়া পর্যন্ত ডাক গোপন থাকে।",
+            )}
+          </DocSection>
+          <DocSection title={t("3 · Play", "৩ · খেলা")}>
+            {t(
+              "The player after the dealer leads. Everyone plays one card; the highest card wins the trick and its winner collects the sum of all cards in it, then leads the next trick.",
+              "বাটার পরের জন প্রথম তাস দেয়। সবাই একটা করে তাস দেয়; সবচেয়ে বড় তাস হাত জেতে, জয়ী ওই হাতের সব তাসের যোগফল পায় আর পরের হাত শুরু করে।",
+            )}
+          </DocSection>
+          <DocSection title={t("4 · Score", "৪ · স্কোর")}>
+            {t(
+              "Collect at least your bid and you score your bid. Fall short and you score 0 for the round. Highest total after the last round wins.",
+              "ডাকের সমান বা বেশি তুললে ডাকের পয়েন্ট পাবে। কম হলে ওই রাউন্ডে ০। শেষ রাউন্ডের পর যার মোট সবচেয়ে বেশি, সে জেতে।",
+            )}
+          </DocSection>
+          <DocSection title={t("Challenges ⚔️ (if the table has them on)", "চ্যালেঞ্জ ⚔️ (টেবিলে চালু থাকলে)")}>
+            {t(
+              "After the bids you can challenge one player you think will miss. If they accept and make their bid, they score double and you lose your bid. If they miss, you gain their bid and they lose it. If they decline, nobody loses points, but they are the 🐔 Murgi for the round.",
+              "ডাকের পর যে পারবে না মনে হয়, তাকে চ্যালেঞ্জ দিতে পারো। সে নিয়ে ডাক মেলালে দ্বিগুণ পাবে, তোমার ডাক যাবে। না মেলালে তার ডাকের পয়েন্ট তুমি পাবে, সে হারাবে। না নিলে কারও পয়েন্ট যাবে না, কিন্তু ওই রাউন্ডে সে 🐔 মুরগি।",
+            )}
+          </DocSection>
+          <DocSection title={t("Roast mode 🩴 (if the table has it on)", "রোস্ট মোড 🩴 (টেবিলে চালু থাকলে)")}>
+            {t(
+              "Miss your bid and the others can slap you, throw a chappal and give you a nickname for the rest of the game. It never changes the score.",
+              "ডাক মেলাতে না পারলে বাকিরা থাপ্পড় মারতে, চপ্পল ছুড়তে আর খেলার বাকি সময়ের জন্য নতুন নাম দিতে পারে। স্কোরে কোনো প্রভাব নেই।",
+            )}
+          </DocSection>
+          <DocSection title={t("If someone drops out", "কেউ চলে গেলে")}>
+            {t(
+              "Their seat stays at the table. After a short wait an autopilot plays for them until they come back, so the game never stalls.",
+              "তার আসন টেবিলেই থাকে। একটু পরে অটোপাইলট তার হয়ে খেলে, যতক্ষণ না সে ফেরে, তাই খেলা কখনো আটকে থাকে না।",
+            )}
+          </DocSection>
+        </ScrollView>
+      </Sheet>
 
-        {/* Account Details / Clerk UserProfile Component */}
-        <UserProfileWrapper />
+      <Sheet visible={termsVisible} onClose={() => setTermsVisible(false)} eyebrow="Last updated June 2026" title="Terms & conditions">
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.doc}>
+          <RText color={palette.textSoft}>
+            Welcome to Trick Master. By creating an account and playing multiplayer matches, you agree to these terms.
+          </RText>
+          <DocSection title="Account security">
+            Accounts are managed through Clerk authentication. Keep your sign-in details private. Abuse, hacking or attempts to disrupt the
+            service lead to immediate account termination.
+          </DocSection>
+          <DocSection title="Limitation of liability">
+            The game is provided as-is and as-available. We are not liable for network latency, server downtime, disconnections or lost
+            game statistics.
+          </DocSection>
+        </ScrollView>
+      </Sheet>
 
-        {/* Section: Game Settings */}
-        <Text style={styles.sectionTitle}>Game Options</Text>
-        <View style={styles.optionsBlock}>
-          <View style={styles.optionRow}>
-            <View style={styles.optionLeft}>
-              <View style={[styles.optionIconContainer, { backgroundColor: "rgba(139, 92, 246, 0.15)" }]}>
-                <Ionicons name="volume-high-outline" size={20} color={colors.light.purple} />
-              </View>
-              <View style={styles.optionTexts}>
-                <Text style={styles.optionLabel}>Voice Feedback</Text>
-                <Text style={styles.optionSublabel}>Narrates dealer turns and card tricks</Text>
-              </View>
-            </View>
-            <Switch
-              value={!isMuted}
-              onValueChange={handleToggleVoice}
-              trackColor={{ false: colors.light.muted, true: colors.light.gold }}
-              thumbColor={colors.light.text}
-            />
-          </View>
-        </View>
+      <Sheet visible={privacyVisible} onClose={() => setPrivacyVisible(false)} eyebrow="Last updated June 2026" title="Privacy policy">
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.doc}>
+          <RText color={palette.textSoft}>Your privacy matters. This policy describes what we collect and how we protect it.</RText>
+          <DocSection title="What we collect">
+            We sync your email address and username from Clerk to create your profile and show standings. This data is used only to run
+            matches and display results.
+          </DocSection>
+          <DocSection title="Third-party services">
+            We do not sell, trade or share profile data. Authentication (Clerk) and the database (MongoDB Atlas) handle data under their own
+            compliance policies.
+          </DocSection>
+        </ScrollView>
+      </Sheet>
 
-        {/* Section: Information & Legal */}
-        <Text style={styles.sectionTitle}>Information & Legal</Text>
-        <View style={styles.optionsBlock}>
-          {/* Option: Game Rules */}
-          <Pressable onPress={() => setRulesVisible(true)} style={styles.optionRowClickable}>
-            <View style={styles.optionLeft}>
-              <View style={[styles.optionIconContainer, { backgroundColor: "rgba(45, 212, 168, 0.15)" }]}>
-                <Ionicons name="book-outline" size={20} color={colors.light.accent} />
-              </View>
-              <View style={styles.optionTexts}>
-                <Text style={styles.optionLabel}>How to Play & Rules</Text>
-                <Text style={styles.optionSublabel}>Learn the card bidding and score rules</Text>
-              </View>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.light.mutedForeground} />
-          </Pressable>
+      <Dialog
+        visible={deleteVisible}
+        onClose={() => !deleting && setDeleteVisible(false)}
+        tone="ruby"
+        icon="warning-outline"
+        title={t("Delete your account?", "অ্যাকাউন্ট মুছবে?")}
+        message={t(
+          "This permanently deletes your account and profile, and a bot takes your seat in any game you're in. This can't be undone.",
+          "এতে তোমার অ্যাকাউন্ট ও প্রোফাইল চিরতরে মুছে যাবে, আর চলমান খেলায় তোমার জায়গায় বট খেলবে। এটা আর ফেরানো যাবে না।",
+        )}
+        footer={
+          <>
+            <RoyalButton label={t("Cancel", "বাতিল")} variant="ghost" onPress={() => setDeleteVisible(false)} disabled={deleting} style={{ flex: 1 }} />
+            <RoyalButton label={t("Delete", "মুছে ফেলো")} variant="ruby" onPress={handleDeleteAccount} loading={deleting} style={{ flex: 1 }} />
+          </>
+        }
+      />
 
-          <View style={styles.optionDivider} />
-
-          {/* Option: Terms of Service */}
-          <Pressable onPress={() => setTermsVisible(true)} style={styles.optionRowClickable}>
-            <View style={styles.optionLeft}>
-              <View style={[styles.optionIconContainer, { backgroundColor: "rgba(212, 168, 75, 0.15)" }]}>
-                <Ionicons name="document-text-outline" size={20} color={colors.light.gold} />
-              </View>
-              <View style={styles.optionTexts}>
-                <Text style={styles.optionLabel}>Terms & Conditions</Text>
-                <Text style={styles.optionSublabel}>User agreement and game licenses</Text>
-              </View>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.light.mutedForeground} />
-          </Pressable>
-
-          <View style={styles.optionDivider} />
-
-          {/* Option: Privacy Policy */}
-          <Pressable onPress={() => setPrivacyVisible(true)} style={styles.optionRowClickable}>
-            <View style={styles.optionLeft}>
-              <View style={[styles.optionIconContainer, { backgroundColor: "rgba(212, 168, 75, 0.15)" }]}>
-                <Ionicons name="shield-checkmark-outline" size={20} color={colors.light.gold} />
-              </View>
-              <View style={styles.optionTexts}>
-                <Text style={styles.optionLabel}>Privacy Policy</Text>
-                <Text style={styles.optionSublabel}>Data security and authentication practices</Text>
-              </View>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.light.mutedForeground} />
-          </Pressable>
-        </View>
-
-        {/* Section: Account Actions */}
-        <Text style={styles.sectionTitle}>Account</Text>
-        <Pressable onPress={handleLogout} style={styles.logoutBtn}>
-          <Ionicons name="log-out-outline" size={20} color={colors.light.destructive} />
-          <Text style={styles.logoutBtnText}>Log Out</Text>
-        </Pressable>
-
-        {/* Danger Zone: Delete Account */}
-        <Text style={styles.sectionTitle}>Danger Zone</Text>
-        <View style={styles.optionsBlock}>
-          <Pressable onPress={() => setDeleteVisible(true)} style={styles.optionRowClickable}>
-            <View style={styles.optionLeft}>
-              <View style={[styles.optionIconContainer, { backgroundColor: "rgba(239, 68, 68, 0.15)" }]}>
-                <Ionicons name="trash-outline" size={20} color={colors.light.destructive} />
-              </View>
-              <View style={styles.optionTexts}>
-                <Text style={[styles.optionLabel, { color: colors.light.destructive }]}>Delete Account</Text>
-                <Text style={styles.optionSublabel}>Permanently remove your account and data</Text>
-              </View>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.light.mutedForeground} />
-          </Pressable>
-        </View>
-      </ScrollView>
-
-      {/* MODAL 1: Game Rules */}
-      <Modal visible={rulesVisible} transparent animationType="slide" onRequestClose={() => setRulesVisible(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 20 }]}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>How to Play & Rules</Text>
-              <Pressable onPress={() => setRulesVisible(false)} style={styles.closeBtn}>
-                <Ionicons name="close" size={20} color={colors.light.foreground} />
-              </Pressable>
-            </View>
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <Text style={styles.ruleSection}>1. Game Concept</Text>
-              <Text style={styles.ruleText}>
-                Trick Master is a competitive trick-taking card game. Unlike traditional card games that use suits (hearts, spades, etc.), Trick Master uses a unique numeric deck consisting of incremental card values (increments of 5: e.g. 5, 10, 15, 20...).
-              </Text>
-
-              <Text style={styles.ruleSection}>2. Game Phases</Text>
-              <Text style={styles.ruleText}>
-                • <Text style={{ fontWeight: "700" }}>Dealing:</Text> Each player is dealt a hand of numeric cards based on room settings.{"\n"}
-                • <Text style={{ fontWeight: "700" }}>Bidding:</Text> Players inspect their hands and submit a bid, predicting how many card points they think they can collect in the round.{"\n"}
-                • <Text style={{ fontWeight: "700" }}>Playing:</Text> Starting from the seat next to the dealer, players take turns playing a card from their hand. The player who plays the highest card value wins the trick!{"\n"}
-                • <Text style={{ fontWeight: "700" }}>Scoring:</Text> Round outcomes are verified and scores are tallied.
-              </Text>
-
-              <Text style={styles.ruleSection}>3. Unique Scoring Rules</Text>
-              <Text style={styles.ruleText}>
-                In Trick Master, winning is calculated by comparing the sum of trick values collected against the player's initial bid. If you collect trick card points equal to or exceeding your bid, you score positive points. Overbidding or failing to collect enough trick values results in scoring penalties!
-              </Text>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      {/* MODAL 2: Terms & Conditions */}
-      <Modal visible={termsVisible} transparent animationType="slide" onRequestClose={() => setTermsVisible(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 20 }]}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Terms & Conditions</Text>
-              <Pressable onPress={() => setTermsVisible(false)} style={styles.closeBtn}>
-                <Ionicons name="close" size={20} color={colors.light.foreground} />
-              </Pressable>
-            </View>
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <Text style={styles.legalDate}>Last Updated: June 2026</Text>
-              <Text style={styles.ruleText}>
-                Welcome to Trick Master Game. By creating an account and participating in multiplayer matches, you agree to these Terms and Conditions.
-              </Text>
-              <Text style={styles.ruleSection}>User Account Security</Text>
-              <Text style={styles.ruleText}>
-                Accounts are managed securely via Clerk authentication. You are responsible for maintaining the confidentiality of your session keys and account tokens. Abuse, hacking, or denial-of-service attempts will lead to immediate account termination.
-              </Text>
-              <Text style={styles.ruleSection}>Limitation of Liability</Text>
-              <Text style={styles.ruleText}>
-                The game service is provided on an "as-is" and "as-available" basis. We are not liable for network latency, server downtime, socket disconnection, or lost database game statistics on the free hosting tiers.
-              </Text>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      {/* MODAL 3: Privacy Policy */}
-      <Modal visible={privacyVisible} transparent animationType="slide" onRequestClose={() => setPrivacyVisible(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 20 }]}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Privacy Policy</Text>
-              <Pressable onPress={() => setPrivacyVisible(false)} style={styles.closeBtn}>
-                <Ionicons name="close" size={20} color={colors.light.foreground} />
-              </Pressable>
-            </View>
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <Text style={styles.legalDate}>Last Updated: June 2026</Text>
-              <Text style={styles.ruleText}>
-                Your privacy is important to us. This policy describes how we collect, process, and protect your information.
-              </Text>
-              <Text style={styles.ruleSection}>Data Collection & Usage</Text>
-              <Text style={styles.ruleText}>
-                We sync your email address and username from Clerk to populate local database profile records and rankings. This data is used solely to run room matches and display standings.
-              </Text>
-              <Text style={styles.ruleSection}>Third-Party Services</Text>
-              <Text style={styles.ruleText}>
-                We do not sell, trade, or share user profile data. Third-party authentication (Clerk) and database services (MongoDB Atlas) handle user data securely in accordance with their respective compliance policies.
-              </Text>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      {/* MODAL: Delete Account Confirmation */}
-      <Modal visible={deleteVisible} transparent animationType="fade" onRequestClose={() => !deleting && setDeleteVisible(false)}>
-        <View style={styles.confirmOverlay}>
-          <View style={styles.confirmCard}>
-            <View style={styles.confirmIconCircle}>
-              <Ionicons name="warning" size={28} color={colors.light.destructive} />
-            </View>
-            <Text style={styles.confirmTitle}>Delete Account?</Text>
-            <Text style={styles.confirmMessage}>
-              This permanently deletes your account, profile, and removes you from any active games. This action cannot be undone.
-            </Text>
-            <View style={styles.confirmButtonRow}>
-              <Pressable
-                onPress={() => setDeleteVisible(false)}
-                disabled={deleting}
-                style={[styles.confirmCancelBtn, deleting && { opacity: 0.5 }]}
-              >
-                <Text style={styles.confirmCancelText}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                onPress={handleDeleteAccount}
-                disabled={deleting}
-                style={[styles.confirmDeleteBtn, deleting && { opacity: 0.7 }]}
-              >
-                {deleting ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                ) : (
-                  <Text style={styles.confirmDeleteText}>Delete</Text>
-                )}
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      <CustomAlert
+      <Dialog
         visible={alertConfig.visible}
-        type={alertConfig.type}
+        onClose={() => setAlertConfig((prev) => ({ ...prev, visible: false }))}
+        tone={alertConfig.type === "error" ? "ruby" : "gold"}
+        icon={alertConfig.type === "success" ? "checkmark-circle-outline" : alertConfig.type === "error" ? "alert-circle-outline" : "information-circle-outline"}
         title={alertConfig.title}
         message={alertConfig.message}
-        onClose={() => setAlertConfig((prev) => ({ ...prev, visible: false }))}
+        footer={
+          <RoyalButton label="OK" onPress={() => setAlertConfig((prev) => ({ ...prev, visible: false }))} style={{ flex: 1 }} />
+        }
       />
+    </RoyalBackground>
+  );
+}
+
+function Row({
+  icon,
+  label,
+  sub,
+  right,
+  onPress,
+  danger,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  sub?: string;
+  right?: React.ReactNode;
+  onPress?: () => void;
+  danger?: boolean;
+}) {
+  const tint = danger ? palette.rubyText : palette.gold300;
+  const content = (
+    <View style={styles.row}>
+      <View style={[styles.rowIcon, { borderColor: danger ? "rgba(255,107,134,0.4)" : colors.hairlineStrong }]}>
+        <Ionicons name={icon} size={18} color={tint} />
+      </View>
+      <View style={{ flex: 1, gap: 1 }}>
+        <RText variant="label" color={danger ? palette.rubyText : colors.text} style={{ fontSize: 14 }}>
+          {label}
+        </RText>
+        {sub && (
+          <RText variant="bodySmall" color={palette.textMuted}>
+            {sub}
+          </RText>
+        )}
+      </View>
+      {right ?? (onPress && <Ionicons name="chevron-forward" size={16} color={palette.textFaint} />)}
+    </View>
+  );
+  if (!onPress) return content;
+  return (
+    <Pressable
+      onPress={() => {
+        Haptics.selectionAsync().catch(() => {});
+        onPress();
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [pressed && { backgroundColor: "rgba(227,195,132,0.06)" }]}
+    >
+      {content}
+    </Pressable>
+  );
+}
+
+function DocSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <View style={{ gap: 4 }}>
+      <RText variant="heading" style={{ fontSize: 19 }} color={palette.gold200}>
+        {title}
+      </RText>
+      <RText color={palette.textSoft} style={{ lineHeight: 21 }}>
+        {children}
+      </RText>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.light.background },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.light.border,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.light.cardElevated,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: colors.light.border,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: "700",
-    color: colors.light.foreground,
-    fontFamily: "Inter_700Bold",
-  },
-  scrollContent: { padding: 20, gap: 20 },
-  profileCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.light.card,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: colors.light.border,
-    padding: 16,
-    gap: 16,
-  },
-  avatarPressable: {
-    position: "relative",
-    width: 60,
-    height: 60,
-  },
-  avatarLoadingContainer: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.light.muted,
-    borderWidth: 1,
-    borderColor: colors.light.border,
-  },
-  profileAvatarImage: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    borderWidth: 1,
-    borderColor: colors.light.border,
-  },
-  cameraIconBadge: {
+  content: { paddingHorizontal: space.xl, paddingTop: space.md, gap: space.xl },
+  profile: { alignItems: "center", paddingVertical: space.xxl, paddingHorizontal: space.xl, gap: 4 },
+  avatarWrap: { marginBottom: space.md },
+  cameraBadge: {
     position: "absolute",
-    bottom: -2,
     right: -2,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: colors.light.gold,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: colors.light.card,
-  },
-  profileAvatarGradient: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  profileAvatarText: {
-    fontSize: 24,
-    fontWeight: "700",
-    color: colors.light.background,
-    fontFamily: "Inter_700Bold",
-  },
-  profileHelpText: {
-    fontSize: 11,
-    color: colors.light.gold,
-    fontWeight: "600",
-    fontFamily: "Inter_600SemiBold",
-    marginTop: 2,
-  },
-  profileInfo: { flex: 1, gap: 4 },
-  profileUsername: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: colors.light.foreground,
-    fontFamily: "Inter_700Bold",
-  },
-  profileEmail: {
-    fontSize: 13,
-    color: colors.light.mutedForeground,
-    fontFamily: "Inter_400Regular",
-  },
-  sectionTitle: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.light.gold,
-    textTransform: "uppercase",
-    letterSpacing: 1,
-    marginTop: 10,
-    marginBottom: -8,
-  },
-  optionsBlock: {
-    backgroundColor: colors.light.card,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: colors.light.border,
-    overflow: "hidden",
-  },
-  optionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: 16,
-  },
-  optionRowClickable: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: 16,
-  },
-  optionLeft: { flexDirection: "row", alignItems: "center", gap: 14, flex: 1 },
-  optionIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  optionTexts: { gap: 2, flex: 1 },
-  optionLabel: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: colors.light.foreground,
-    fontFamily: "Inter_600SemiBold",
-  },
-  optionSublabel: {
-    fontSize: 12,
-    color: colors.light.mutedForeground,
-    fontFamily: "Inter_400Regular",
-  },
-  optionDivider: { height: 1, backgroundColor: colors.light.border, marginLeft: 70 },
-  logoutBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: "rgba(239, 68, 68, 0.08)",
-    borderWidth: 1,
-    borderColor: "rgba(239, 68, 68, 0.2)",
+    bottom: -2,
+    width: 28,
+    height: 28,
     borderRadius: 14,
-    paddingVertical: 14,
-    marginTop: 10,
+    backgroundColor: palette.gold300,
+    borderWidth: 2,
+    borderColor: palette.night,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  logoutBtnText: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: colors.light.destructive,
-    fontFamily: "Inter_600SemiBold",
-  },
-  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.85)", justifyContent: "flex-end" },
-  modalSheet: {
-    backgroundColor: colors.light.card,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    padding: 24,
-    borderWidth: 1,
-    borderBottomWidth: 0,
-    borderColor: colors.light.border,
-    maxHeight: "85%",
-  },
-  modalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 20 },
-  modalTitle: { fontSize: 20, fontWeight: "700", color: colors.light.foreground, fontFamily: "Inter_700Bold", flex: 1 },
-  closeBtn: {
+  section: { gap: space.sm },
+  sectionLabel: { marginLeft: space.xs },
+  row: { flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.lg, paddingVertical: 14 },
+  rowIcon: {
     width: 36,
     height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.light.muted,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  ruleSection: { fontSize: 16, fontWeight: "700", color: colors.light.gold, marginTop: 16, marginBottom: 8, fontFamily: "Inter_700Bold" },
-  ruleText: { fontSize: 14, color: colors.light.foreground, lineHeight: 22, fontFamily: "Inter_400Regular", marginBottom: 12 },
-  legalDate: { fontSize: 12, color: colors.light.mutedForeground, marginBottom: 14, fontFamily: "Inter_400Regular" },
-
-  // Delete Account confirmation modal
-  confirmOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "center", alignItems: "center", padding: 24 },
-  confirmCard: {
-    backgroundColor: colors.light.card,
-    borderRadius: 24,
-    padding: 28,
-    width: "100%",
-    maxWidth: 340,
-    alignItems: "center",
+    borderRadius: 11,
     borderWidth: 1,
-    borderColor: colors.light.border,
-  },
-  confirmIconCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: "rgba(239, 68, 68, 0.12)",
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 16,
+    backgroundColor: "rgba(0,0,0,0.2)",
   },
-  confirmTitle: { fontSize: 20, fontWeight: "700", color: colors.light.foreground, fontFamily: "Inter_700Bold", marginBottom: 8, textAlign: "center" },
-  confirmMessage: { fontSize: 14, color: colors.light.mutedForeground, fontFamily: "Inter_400Regular", lineHeight: 20, textAlign: "center", marginBottom: 24 },
-  confirmButtonRow: { flexDirection: "row", gap: 12, width: "100%" },
-  confirmCancelBtn: { flex: 1, paddingVertical: 14, borderRadius: 14, backgroundColor: colors.light.muted, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.light.border },
-  confirmCancelText: { fontSize: 15, fontWeight: "600", color: colors.light.foreground, fontFamily: "Inter_600SemiBold" },
-  confirmDeleteBtn: { flex: 1, paddingVertical: 14, borderRadius: 14, backgroundColor: colors.light.destructive, alignItems: "center", justifyContent: "center", minHeight: 48 },
-  confirmDeleteText: { fontSize: 15, fontWeight: "700", color: "#FFFFFF", fontFamily: "Inter_700Bold" },
+  divider: { height: 1, backgroundColor: colors.divider, marginLeft: 66 },
+  langSwitch: { flexDirection: "row", gap: 2, padding: 3, borderRadius: 999, borderWidth: 1, borderColor: colors.hairline },
+  langOpt: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
+  langOptOn: { backgroundColor: palette.gold300 },
+  doc: { gap: space.lg, paddingBottom: space.lg },
 });

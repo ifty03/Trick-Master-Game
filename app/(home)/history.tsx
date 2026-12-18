@@ -1,24 +1,32 @@
-import React, { useState, useEffect, useCallback } from "react";
-import {
-  View,
-  Text,
-  FlatList,
-  Pressable,
-  StyleSheet,
-  ActivityIndicator,
-  RefreshControl,
-  Modal,
-  ScrollView,
-  Platform,
-} from "react-native";
-import { useRouter, useFocusEffect } from "expo-router";
+import type { DuelResult } from "@/types/game";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useUser } from "@clerk/expo";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { useUser } from "@clerk/expo";
-import Animated, { FadeInDown } from "react-native-reanimated";
-import colors from "@/constants/colors";
+import * as Haptics from "expo-haptics";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 import { apiFetch, ApiError } from "@/lib/api";
+import {
+  Avatar,
+  Caps,
+  Chip,
+  Divider,
+  GlassPanel,
+  Medallion,
+  Rise,
+  RoyalBackground,
+  RoyalButton,
+  RText,
+  ScreenHeader,
+  Sheet,
+  Stamp,
+  useReducedMotion,
+} from "@/components/royal";
+import { colors, fonts, motion, palette, radius, space } from "@/theme/tokens";
+import { tNow, useT } from "@/lib/i18n";
 
 interface PlayerStanding {
   clerk_user_id: string;
@@ -33,6 +41,7 @@ interface PlayerRoundResult {
   bid: number;
   collected: number;
   points_earned: number;
+  duels?: DuelResult[];
 }
 
 interface RoundLog {
@@ -57,7 +66,9 @@ interface GameHistoryEntry {
   rounds: RoundLog[];
 }
 
+
 export default function HistoryScreen() {
+  const t = useT();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useUser();
@@ -88,7 +99,7 @@ export default function HistoryScreen() {
         : [];
       setActiveGames(valid);
     } catch (e) {
-      const msg = e instanceof ApiError ? e.message : "Could not reach server";
+      const msg = e instanceof ApiError ? e.message : tNow("Could not reach the server", "সার্ভারে পৌঁছানো গেল না");
       console.error("[ActiveGames] fetch failed:", msg, e);
       setActiveError(msg);
       setActiveGames([]);
@@ -133,500 +144,446 @@ export default function HistoryScreen() {
     return game.players.find((p) => p.clerk_user_id === myUserId);
   };
 
-  const formatDate = (dateStr: string) => {
-    try {
-      const date = new Date(dateStr);
-      return date.toLocaleDateString(undefined, {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-    } catch {
-      return dateStr;
-    }
-  };
 
-  const getRankStyle = (rank: number) => {
-    if (rank === 1) return { color: "#FFD700", icon: "trophy" }; // Gold
-    if (rank === 2) return { color: "#C0C0C0", icon: "medal" };  // Silver
-    if (rank === 3) return { color: "#CD7F32", icon: "ribbon" }; // Bronze
-    return { color: colors.light.mutedForeground, icon: "podium-outline" };
-  };
+  const sortedGames = useMemo(
+    () => [...historyList].sort((a, b) => +new Date(b.completed_at) - +new Date(a.completed_at)),
+    [historyList]
+  );
+
+  const stats = useMemo(() => {
+    const mine = sortedGames.map((g) => getMyStanding(g)).filter(Boolean) as PlayerStanding[];
+    return {
+      played: mine.length,
+      wins: mine.filter((s) => s.rank === 1).length,
+      best: mine.length ? Math.max(...mine.map((s) => s.final_score)) : 0,
+      recent: sortedGames
+        .slice(0, 10)
+        .reverse()
+        .map((g) => ({ id: g.id, score: getMyStanding(g)?.final_score ?? 0, won: getMyStanding(g)?.rank === 1 })),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sortedGames, myUserId]);
 
   const renderGameCard = ({ item, index }: { item: GameHistoryEntry; index: number }) => {
-    const myStanding = getMyStanding(item);
-    const myRank = myStanding?.rank ?? 0;
-    const rankInfo = getRankStyle(myRank);
-
+    const me = getMyStanding(item);
+    const rank = me?.rank ?? 0;
     return (
-      <Animated.View entering={FadeInDown.delay(index * 60).springify()}>
+      <Rise index={Math.min(index, 8)} delay={220}>
         <Pressable
-          onPress={() => handleOpenDetails(item)}
-          style={({ pressed }) => [
-            styles.card,
-            pressed && styles.cardPressed,
-            myRank === 1 && styles.cardWinner,
-          ]}
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            handleOpenDetails(item);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={`${item.room_name}, finished ${rank ? ordinal(rank) : ""}`}
+          style={({ pressed }) => [{ transform: [{ scale: pressed ? 0.98 : 1 }] }]}
         >
-          <View style={styles.cardHeader}>
-            <View style={styles.titleCol}>
-              <Text style={styles.cardTitle} numberOfLines={1}>{item.room_name}</Text>
-              <Text style={styles.cardDate}>{formatDate(item.completed_at)}</Text>
+          <GlassPanel radius={radius.xl} borderColor={rank === 1 ? colors.hairlineStrong : undefined} style={styles.card}>
+            <RankMark rank={rank} />
+            <View style={{ flex: 1, gap: 3 }}>
+              <RText variant="heading" style={{ fontSize: 19 }} numberOfLines={1}>
+                {item.room_name}
+              </RText>
+              <RText variant="bodySmall" color={palette.textMuted}>
+                {formatDate(item.completed_at)} ·{" "}
+                {t(
+                  `${item.players.length} players · ${item.total_rounds} ${item.total_rounds === 1 ? "round" : "rounds"}`,
+                  `${item.players.length} জন · ${item.total_rounds} রাউন্ড`,
+                )}
+              </RText>
             </View>
-            <View style={[styles.rankBadge, myRank === 1 && styles.rankBadgeGold]}>
-              <Ionicons name={rankInfo.icon as any} size={16} color={rankInfo.color} />
-              <Text style={[styles.rankText, { color: rankInfo.color }]}>
-                {myRank > 0 ? `Rank #${myRank}` : "Guest"}
-              </Text>
+            <View style={{ alignItems: "flex-end" }}>
+              <RText variant="number" color={(me?.final_score ?? 0) < 0 ? colors.danger : palette.gold200}>
+                {(me?.final_score ?? 0).toLocaleString()}
+              </RText>
+              <Caps style={{ fontSize: 8 }}>{t("points", "পয়েন্ট")}</Caps>
             </View>
-          </View>
-
-          <View style={styles.cardDivider} />
-
-          <View style={styles.cardBody}>
-            <View style={styles.metaInfo}>
-              <Text style={styles.metaLabel}>ROUNDS</Text>
-              <Text style={styles.metaValue}>{item.total_rounds}</Text>
-            </View>
-            <View style={styles.metaInfo}>
-              <Text style={styles.metaLabel}>CARDS/PLAYER</Text>
-              <Text style={styles.metaValue}>{item.cards_per_player}</Text>
-            </View>
-            <View style={styles.metaInfo}>
-              <Text style={styles.metaLabel}>YOUR SCORE</Text>
-              <Text style={[styles.metaValue, { color: colors.light.gold }]}>
-                {myStanding?.final_score ?? 0} pts
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.cardFooter}>
-            <Text style={styles.footerLinkText}>View Round Stats</Text>
-            <Ionicons name="chevron-forward" size={14} color={colors.light.gold} />
-          </View>
+          </GlassPanel>
         </Pressable>
-      </Animated.View>
+      </Rise>
     );
   };
 
-  const selectedRoundResults = selectedGame?.rounds.find(
-    (r) => r.round_number === selectedRoundTab
-  )?.player_results ?? [];
+  const selectedRoundResults =
+    selectedGame?.rounds.find((r) => r.round_number === selectedRoundTab)?.player_results ?? [];
 
-  return (
-    <View style={[styles.container, { paddingTop: insets.top + (Platform.OS === "web" ? 67 : 0) }]}>
-      <LinearGradient
-        colors={[colors.light.gradientStart, colors.light.gradientMid, colors.light.gradientEnd]}
-        style={StyleSheet.absoluteFill}
-      />
-
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={20} color={colors.light.foreground} />
-        </Pressable>
-        <Text style={styles.headerTitle}>Match History</Text>
-        <View style={{ width: 40 }} />
-      </View>
-
-      <FlatList
-        data={historyList}
-        keyExtractor={(item) => item.id}
-        renderItem={renderGameCard}
-        contentContainerStyle={styles.list}
-        ListHeaderComponent={
-          <View style={styles.activeSectionWrapper}>
-            <View style={styles.activeSectionRow}>
-              <View style={styles.liveDot} />
-              <Text style={styles.activeSectionTitle}>In Progress</Text>
+  const header = (
+    <View style={{ gap: space.xl, marginBottom: space.md }}>
+      {stats.played > 0 && (
+        <Rise delay={60}>
+          <GlassPanel radius={24} style={styles.statsCard}>
+            <View style={styles.statsRow}>
+              <Stat label={t("Played", "খেলেছ")} value={stats.played} />
+              <View style={styles.statDivider} />
+              <Stat label={t("Wins", "জয়")} value={stats.wins} gold />
+              <View style={styles.statDivider} />
+              <Stat label={t("Best", "সেরা")} value={stats.best} />
             </View>
-            {activeLoading ? (
-              <View style={styles.activeLoadingRow}>
-                <ActivityIndicator size="small" color={colors.light.gold} />
-                <Text style={styles.activeLoadingText}>Checking for active games...</Text>
-              </View>
-            ) : activeError ? (
-              <View style={styles.activeErrorRow}>
-                <Text style={styles.activeErrorText}>Failed to load — {activeError}</Text>
-                <Pressable onPress={fetchActiveGames} style={styles.retryBtn}>
-                  <Text style={styles.retryBtnText}>Retry</Text>
-                </Pressable>
-              </View>
-            ) : activeGames.length === 0 ? (
-              <View style={styles.activeEmptyRow}>
-                <Text style={styles.activeEmptyText}>No active games to rejoin</Text>
-              </View>
-            ) : (
-              activeGames.map((ag) => (
-                <Pressable
-                  key={ag.room.id}
-                  onPress={() => router.push(`/(home)/game/${ag.room.id}` as any)}
-                  style={({ pressed }) => [styles.activeGameCard, pressed && { opacity: 0.85 }]}
-                >
-                  <View>
-                    <Text style={styles.activeGameName}>{ag.room.name}</Text>
-                    <Text style={styles.activeGameRound}>
-                      Round {ag.room.current_round} of {ag.room.total_rounds}
-                    </Text>
-                  </View>
-                  <View style={styles.rejoinBtn}>
-                    <Text style={styles.rejoinBtnText}>Rejoin</Text>
-                  </View>
-                </Pressable>
-              ))
+            {stats.recent.length > 1 && (
+              <>
+                <Caps style={{ marginTop: space.lg, marginBottom: space.sm }}>
+                  {t(`Your last ${stats.recent.length} games`, `তোমার শেষ ${stats.recent.length}টি খেলা`)}
+                </Caps>
+                <ScoreBars data={stats.recent} />
+              </>
             )}
-          </View>
-        }
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => {
-              setRefreshing(true);
-              fetchHistory();
-              fetchActiveGames();
-            }}
-            tintColor={colors.light.gold}
-          />
-        }
-        ListEmptyComponent={
-          loading ? (
-            <View style={styles.center}>
-              <ActivityIndicator color={colors.light.gold} size="large" />
-            </View>
-          ) : error ? (
-            <View style={styles.empty}>
-              <Ionicons name="warning-outline" size={48} color={colors.light.destructive} />
-              <Text style={styles.emptyTitle}>Error loading history</Text>
-              <Text style={styles.emptyText}>{error}</Text>
-            </View>
-          ) : (
-            <View style={styles.empty}>
-              <Ionicons name="time-outline" size={48} color={colors.light.mutedForeground} />
-              <Text style={styles.emptyTitle}>No games played yet</Text>
-              <Text style={styles.emptyText}>Completed matches will appear here.</Text>
-            </View>
-          )
-        }
-      />
+          </GlassPanel>
+        </Rise>
+      )}
 
-      {/* Details Modal */}
-      <Modal
-        visible={!!selectedGame}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setSelectedGame(null)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 20 }]}>
-            <View style={styles.modalHandle} />
-            
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>{selectedGame?.room_name}</Text>
-              <Pressable onPress={() => setSelectedGame(null)} style={styles.closeBtn}>
-                <Ionicons name="close" size={20} color={colors.light.foreground} />
+      {(activeLoading || activeError || activeGames.length > 0) && (
+        <Rise delay={120} style={{ gap: space.sm }}>
+          <Caps color={palette.rubySoft}>{t("In progress", "চলছে")}</Caps>
+          {activeLoading ? (
+            <View style={styles.inlineRow}>
+              <ActivityIndicator size="small" color={palette.gold300} />
+              <RText variant="bodySmall" color={palette.textMuted}>
+                {t("Checking for unfinished games…", "অসমাপ্ত খেলা খুঁজছি…")}
+              </RText>
+            </View>
+          ) : activeError ? (
+            <View style={styles.inlineRow}>
+              <RText variant="bodySmall" color={colors.danger} style={{ flex: 1 }}>
+                {t("Couldn't check:", "দেখা গেল না:")} {activeError}
+              </RText>
+              <Pressable onPress={fetchActiveGames} hitSlop={8}>
+                <RText variant="label" color={palette.gold300}>
+                  {t("Retry", "আবার")}
+                </RText>
               </Pressable>
             </View>
-            
-            <ScrollView showsVerticalScrollIndicator={false} style={styles.modalScroll}>
-              {/* Standings Sub-section */}
-              <Text style={styles.sectionLabel}>Final Standings</Text>
-              <View style={styles.standingsBox}>
-                {selectedGame?.players
-                  .sort((a, b) => a.rank - b.rank)
-                  .map((player) => {
-                    const rankStyle = getRankStyle(player.rank);
-                    const isMe = player.clerk_user_id === myUserId;
-                    return (
-                      <View
-                        key={player.clerk_user_id}
-                        style={[
-                          styles.standingRow,
-                          isMe && styles.standingRowMe,
-                        ]}
-                      >
-                        <View style={styles.standingLeft}>
-                          <View
-                            style={[
-                              styles.rankBadgeMini,
-                              { backgroundColor: rankStyle.color + "25" },
-                            ]}
-                          >
-                            <Ionicons name={rankStyle.icon as any} size={14} color={rankStyle.color} />
-                          </View>
-                          <Text style={[styles.standingName, isMe && styles.standingTextGold]}>
-                            {player.username} {isMe ? "(You)" : ""}
-                          </Text>
-                        </View>
-                        <Text style={[styles.standingScore, isMe && styles.standingTextGold]}>
-                          {player.final_score} pts
-                        </Text>
-                      </View>
-                    );
-                  })}
-              </View>
-
-              {/* Round-by-Round Subsection */}
-              <Text style={styles.sectionLabel}>Round Statistics</Text>
-
-              {/* Horizontal Scroll Round Tabs */}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={styles.roundTabsContainer}
-                contentContainerStyle={styles.roundTabsContent}
+          ) : (
+            activeGames.map((ag) => (
+              <Pressable
+                key={ag.room.id}
+                onPress={() => router.push(`/(home)/game/${ag.room.id}` as any)}
+                style={({ pressed }) => [styles.active, pressed && { transform: [{ scale: 0.98 }] }]}
               >
-                {selectedGame?.rounds.map((round) => (
-                  <Pressable
-                    key={round.round_number}
-                    onPress={() => setSelectedRoundTab(round.round_number)}
-                    style={[
-                      styles.roundTab,
-                      selectedRoundTab === round.round_number && styles.roundTabActive,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.roundTabText,
-                        selectedRoundTab === round.round_number && styles.roundTabTextActive,
-                      ]}
+                <View style={{ flex: 1 }}>
+                  <RText variant="label">{ag.room.name}</RText>
+                  <RText variant="bodySmall" color={palette.textMuted}>
+                    {t(`Round ${ag.room.current_round} of ${ag.room.total_rounds}`, `রাউন্ড ${ag.room.current_round} / ${ag.room.total_rounds}`)}
+                  </RText>
+                </View>
+                <View style={styles.rejoin}>
+                  <RText variant="button" color={palette.rubyMist} style={{ fontSize: 11 }}>
+                    {t("Rejoin", "ফিরে যাও")}
+                  </RText>
+                  <Ionicons name="arrow-forward" size={13} color={palette.rubyMist} />
+                </View>
+              </Pressable>
+            ))
+          )}
+        </Rise>
+      )}
+
+      {sortedGames.length > 0 && <Divider label={t("Past games", "আগের খেলা")} />}
+    </View>
+  );
+
+  return (
+    <RoyalBackground>
+      <View style={{ flex: 1, paddingTop: insets.top }}>
+        <ScreenHeader title={t("Match history", "খেলার ইতিহাস")} onBack={() => router.back()} />
+        <FlatList
+          data={sortedGames}
+          keyExtractor={(item) => item.id}
+          renderItem={renderGameCard}
+          ListHeaderComponent={header}
+          ItemSeparatorComponent={() => <View style={{ height: space.md }} />}
+          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 32 }]}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                fetchHistory();
+                fetchActiveGames();
+              }}
+              tintColor={palette.gold300}
+              colors={[palette.gold400]}
+              progressBackgroundColor={palette.wine800}
+            />
+          }
+          ListEmptyComponent={
+            loading ? (
+              <View style={styles.empty}>
+                <ActivityIndicator color={palette.gold300} size="large" />
+              </View>
+            ) : error ? (
+              <Rise style={styles.empty}>
+                <Medallion size={78} icon="cloud-offline-outline" spin={false} />
+                <RText variant="heading">{t("Couldn't load your games", "তোমার খেলাগুলো আনা গেল না")}</RText>
+                <RText variant="bodySmall" color={colors.danger} align="center">
+                  {error}
+                </RText>
+              </Rise>
+            ) : (
+              <Rise style={styles.empty}>
+                <Medallion size={78} icon="hourglass-outline" />
+                <RText variant="heading">{t("No games yet", "এখনো কোনো খেলা নেই")}</RText>
+                <RText variant="bodySmall" color={palette.textMuted} align="center">
+                  {t("Finished games and their round-by-round scores will show up here.", "শেষ হওয়া খেলা আর প্রতি রাউন্ডের স্কোর এখানে দেখাবে।")}
+                </RText>
+              </Rise>
+            )
+          }
+        />
+      </View>
+
+      <Sheet
+        visible={!!selectedGame}
+        onClose={() => setSelectedGame(null)}
+        eyebrow={selectedGame ? formatDate(selectedGame.completed_at) : undefined}
+        title={selectedGame?.room_name}
+        footer={<RoyalButton label={t("Close", "বন্ধ")} variant="ghost" onPress={() => setSelectedGame(null)} style={{ flex: 1 }} />}
+      >
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: space.lg }}>
+          <View style={{ gap: space.sm }}>
+            <Caps>{t("Final standings", "চূড়ান্ত অবস্থান")}</Caps>
+            {selectedGame?.players
+              .slice()
+              .sort((a, b) => a.rank - b.rank)
+              .map((p) => {
+                const isMe = p.clerk_user_id === myUserId;
+                return (
+                  <View key={p.clerk_user_id} style={[styles.standing, isMe && styles.standingMe]}>
+                    <RankMark rank={p.rank} small />
+                    <Avatar name={p.username} size={30} />
+                    <RText variant="label" style={{ flex: 1 }} numberOfLines={1} color={isMe ? palette.gold200 : colors.text}>
+                      {p.username}
+                      {isMe ? " (you)" : ""}
+                    </RText>
+                    <RText variant="number" style={{ fontSize: 17 }} color={p.final_score < 0 ? colors.danger : palette.gold200}>
+                      {p.final_score.toLocaleString()}
+                    </RText>
+                  </View>
+                );
+              })}
+          </View>
+
+          {!!selectedGame?.rounds.length && (
+            <View style={{ gap: space.sm }}>
+              <Caps>{t("Rounds", "রাউন্ড")}</Caps>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+                {selectedGame.rounds.map((r) => {
+                  const on = selectedRoundTab === r.round_number;
+                  return (
+                    <Pressable
+                      key={r.round_number}
+                      onPress={() => {
+                        Haptics.selectionAsync().catch(() => {});
+                        setSelectedRoundTab(r.round_number);
+                      }}
+                      style={[styles.tab, on && styles.tabOn]}
                     >
-                      Round {round.round_number}
-                    </Text>
-                  </Pressable>
-                ))}
+                      <RText variant="label" color={on ? colors.textOnGold : palette.textSoft}>
+                        {r.round_number}
+                      </RText>
+                    </Pressable>
+                  );
+                })}
               </ScrollView>
 
-              {/* Selected Round Player Results Table */}
               <View style={styles.table}>
-                <View style={styles.tableHeader}>
-                  <Text style={[styles.tableHeaderCell, { flex: 2, textAlign: "left" }]}>Player</Text>
-                  <Text style={styles.tableHeaderCell}>Bid</Text>
-                  <Text style={styles.tableHeaderCell}>Won</Text>
-                  <Text style={styles.tableHeaderCell}>Pts</Text>
+                <View style={styles.tableHead}>
+                  <Caps style={{ flex: 2 }}>{t("Player", "খেলোয়াড়")}</Caps>
+                  <Caps style={styles.cell}>{t("Bid", "ডাক")}</Caps>
+                  <Caps style={styles.cell}>{t("Took", "পেল")}</Caps>
+                  <Caps style={styles.cellWide}>{t("Points", "পয়েন্ট")}</Caps>
                 </View>
-
                 {selectedRoundResults.map((pr) => {
                   const isMe = pr.clerk_user_id === myUserId;
-                  const earned = pr.points_earned;
+                  const made = pr.collected >= pr.bid;
                   return (
-                    <View key={pr.clerk_user_id} style={[styles.tableRow, isMe && styles.tableRowMe]}>
-                      <Text style={[styles.tableCell, { flex: 2, textAlign: "left", fontWeight: "600" }]} numberOfLines={1}>
-                        {pr.username} {isMe ? "(You)" : ""}
-                      </Text>
-                      <Text style={styles.tableCell}>{pr.bid}</Text>
-                      <Text style={styles.tableCell}>{pr.collected}</Text>
-                      <Text
-                        style={[
-                          styles.tableCell,
-                          {
-                            fontWeight: "700",
-                            color: earned > 0 ? colors.light.win : colors.light.mutedForeground,
-                          },
-                        ]}
-                      >
-                        +{earned}
-                      </Text>
+                    <View key={pr.clerk_user_id} style={[styles.tableRow, isMe && styles.standingMe]}>
+                      <View style={{ flex: 2 }}>
+                        <RText variant="label" numberOfLines={1} color={isMe ? palette.gold200 : colors.text}>
+                          {pr.username}
+                        </RText>
+                        {(pr.duels ?? []).map((d) => (
+                          <RText key={d.opponentId + d.role} variant="bodySmall" numberOfLines={1} style={{ fontSize: 11 }} color={d.won ? palette.gold300 : palette.rubyText}>
+                            ⚔️ {d.won ? t(`won vs ${d.opponentName}`, `${d.opponentName}-এর বিরুদ্ধে জয়`) : t(`lost vs ${d.opponentName}`, `${d.opponentName}-এর কাছে হার`)}
+                          </RText>
+                        ))}
+                      </View>
+                      <RText variant="body" style={styles.cell} color={palette.textSoft}>
+                        {pr.bid}
+                      </RText>
+                      <RText variant="body" style={styles.cell} color={palette.textSoft}>
+                        {pr.collected}
+                      </RText>
+                      <View style={styles.cellWide}>
+                        {pr.points_earned !== 0 || made ? (
+                          <RText variant="number" style={{ fontSize: 16 }} color={pr.points_earned < 0 ? palette.rubyText : palette.gold200}>
+                            {pr.points_earned < 0 ? "−" : "+"}
+                            {Math.abs(pr.points_earned)}
+                          </RText>
+                        ) : (
+                          <Stamp label="MISSED" tone="ruby" size="sm" />
+                        )}
+                      </View>
                     </View>
                   );
                 })}
               </View>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+            </View>
+          )}
+        </ScrollView>
+      </Sheet>
+    </RoyalBackground>
+  );
+}
+
+function Stat({ label, value, gold }: { label: string; value: number; gold?: boolean }) {
+  return (
+    <View style={{ flex: 1, alignItems: "center", gap: 2 }}>
+      <RText style={styles.statValue} color={gold ? palette.gold200 : colors.text}>
+        {value.toLocaleString()}
+      </RText>
+      <Caps>{label}</Caps>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.light.background },
-  center: { flex: 1, justifyContent: "center", alignItems: "center", minHeight: 300 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.light.border,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.light.cardElevated,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: colors.light.border,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: "700",
-    color: colors.light.foreground,
-    fontFamily: "Inter_700Bold",
-  },
-  list: { padding: 20, gap: 16 },
-  card: {
-    backgroundColor: colors.light.card,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: colors.light.border,
-    padding: 16,
-    overflow: "hidden",
-  },
-  cardPressed: { opacity: 0.9, transform: [{ scale: 0.98 }] },
-  cardWinner: { borderColor: colors.light.goldDim, backgroundColor: colors.light.goldGlow },
-  cardHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  titleCol: { flex: 1, gap: 4, marginRight: 8 },
-  cardTitle: { fontSize: 16, fontWeight: "700", color: colors.light.foreground, fontFamily: "Inter_700Bold" },
-  cardDate: { fontSize: 12, color: colors.light.mutedForeground, fontFamily: "Inter_400Regular" },
-  rankBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: colors.light.muted,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.light.border,
-  },
-  rankBadgeGold: { borderColor: colors.light.goldDim, backgroundColor: "rgba(212, 168, 75, 0.1)" },
-  rankText: { fontSize: 12, fontWeight: "600", fontFamily: "Inter_600SemiBold" },
-  cardDivider: { height: 1, backgroundColor: colors.light.border, marginVertical: 12 },
-  cardBody: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  metaInfo: { gap: 4, flex: 1, alignItems: "center" },
-  metaLabel: { fontSize: 10, fontWeight: "600", color: colors.light.mutedForeground, fontFamily: "Inter_600SemiBold" },
-  metaValue: { fontSize: 15, fontWeight: "700", color: colors.light.foreground, fontFamily: "Inter_700Bold" },
-  cardFooter: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "flex-end",
-    gap: 4,
-    marginTop: 14,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: "rgba(37, 43, 69, 0.4)",
-  },
-  footerLinkText: { fontSize: 12, fontWeight: "600", color: colors.light.gold, fontFamily: "Inter_600SemiBold" },
-  empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: 80, gap: 12 },
-  emptyTitle: { fontSize: 18, fontWeight: "600", color: colors.light.foreground, fontFamily: "Inter_600SemiBold" },
-  emptyText: { fontSize: 14, color: colors.light.mutedForeground, textAlign: "center" },
-  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.8)", justifyContent: "flex-end" },
-  modalSheet: {
-    backgroundColor: colors.light.card,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    padding: 24,
-    borderWidth: 1,
-    borderBottomWidth: 0,
-    borderColor: colors.light.border,
-    maxHeight: "90%",
-  },
-  modalHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.light.border, alignSelf: "center", marginBottom: 16 },
-  modalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 20 },
-  modalTitle: { fontSize: 20, fontWeight: "700", color: colors.light.foreground, fontFamily: "Inter_700Bold", flex: 1 },
-  closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.light.muted,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  modalScroll: { flexGrow: 1 },
-  sectionLabel: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.light.mutedForeground,
-    textTransform: "uppercase",
-    letterSpacing: 1,
-    marginBottom: 10,
-    marginTop: 10,
-  },
-  standingsBox: {
-    backgroundColor: colors.light.background,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.light.border,
-    padding: 10,
-    marginBottom: 20,
-    gap: 4,
-  },
-  standingRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-    borderRadius: 10,
-  },
-  standingRowMe: { backgroundColor: colors.light.goldGlow, borderWidth: 1, borderColor: "rgba(212, 168, 75, 0.3)" },
-  standingLeft: { flexDirection: "row", alignItems: "center", gap: 10 },
-  rankBadgeMini: { width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center" },
-  standingName: { fontSize: 14, fontWeight: "500", color: colors.light.foreground, fontFamily: "Inter_500Medium" },
-  standingScore: { fontSize: 14, fontWeight: "700", color: colors.light.foreground, fontFamily: "Inter_700Bold" },
-  standingTextGold: { color: colors.light.gold, fontWeight: "700" },
-  roundTabsContainer: { marginBottom: 14 },
-  roundTabsContent: { gap: 10, paddingRight: 20 },
-  roundTab: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 12,
-    backgroundColor: colors.light.muted,
-    borderWidth: 1,
-    borderColor: colors.light.border,
-  },
-  roundTabActive: { backgroundColor: colors.light.gold, borderColor: colors.light.gold },
-  roundTabText: { fontSize: 13, fontWeight: "600", color: colors.light.mutedForeground, fontFamily: "Inter_600SemiBold" },
-  roundTabTextActive: { color: colors.light.background, fontWeight: "700" },
-  table: {
-    backgroundColor: colors.light.background,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.light.border,
-    padding: 12,
-    gap: 6,
-    marginBottom: 20,
-  },
-  tableHeader: {
-    flexDirection: "row",
-    paddingBottom: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.light.border,
-    marginBottom: 4,
-  },
-  tableHeaderCell: {
-    flex: 1,
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.light.mutedForeground,
-    textTransform: "uppercase",
-    textAlign: "center",
-    fontFamily: "Inter_700Bold",
-  },
-  tableRow: { flexDirection: "row", alignItems: "center", paddingVertical: 8, borderRadius: 8 },
-  tableRowMe: { backgroundColor: colors.light.goldGlow },
-  tableCell: { flex: 1, fontSize: 13, color: colors.light.foreground, textAlign: "center", fontFamily: "Inter_400Regular" },
+/** Bar chart of recent final scores; wins are gold, others wine. */
+function ScoreBars({ data }: { data: { id: string; score: number; won: boolean }[] }) {
+  const max = Math.max(1, ...data.map((d) => Math.abs(d.score)));
+  return (
+    <View style={styles.bars}>
+      {data.map((d, i) => (
+        <Bar key={d.id} ratio={Math.max(0.06, Math.abs(d.score) / max)} won={d.won} negative={d.score < 0} index={i} />
+      ))}
+    </View>
+  );
+}
 
-  // Active games section
-  activeSectionWrapper: { marginBottom: 8 },
-  activeSectionRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 },
-  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: "#22C55E" },
-  activeSectionTitle: { fontSize: 13, fontWeight: "700", color: colors.light.foreground, fontFamily: "Inter_700Bold", textTransform: "uppercase", letterSpacing: 0.5 },
-  activeGameCard: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: "rgba(212,175,55,0.08)", borderRadius: 14, padding: 14, borderWidth: 1, borderColor: "rgba(212,175,55,0.3)", marginBottom: 10 },
-  activeGameName: { fontSize: 15, fontWeight: "700", color: colors.light.foreground, fontFamily: "Inter_700Bold" },
-  activeGameRound: { fontSize: 12, color: colors.light.mutedForeground, marginTop: 2 },
-  rejoinBtn: { backgroundColor: colors.light.gold, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
-  rejoinBtnText: { fontSize: 13, fontWeight: "700", color: colors.light.background, fontFamily: "Inter_700Bold" },
-  activeLoadingRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12, paddingHorizontal: 4 },
-  activeLoadingText: { fontSize: 13, color: colors.light.mutedForeground, fontFamily: "Inter_400Regular" },
-  activeEmptyRow: { paddingVertical: 12, paddingHorizontal: 4 },
-  activeEmptyText: { fontSize: 13, color: colors.light.mutedForeground, fontFamily: "Inter_400Regular" },
-  activeErrorRow: { gap: 8, paddingVertical: 10 },
-  activeErrorText: { fontSize: 12, color: colors.light.destructive, fontFamily: "Inter_400Regular" },
-  retryBtn: { alignSelf: "flex-start", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: colors.light.border, backgroundColor: colors.light.muted },
-  retryBtnText: { fontSize: 12, fontWeight: "600", color: colors.light.foreground, fontFamily: "Inter_600SemiBold" },
+function Bar({ ratio, won, negative, index }: { ratio: number; won: boolean; negative: boolean; index: number }) {
+  const reduced = useReducedMotion();
+  const h = useSharedValue(reduced ? ratio : 0);
+  useEffect(() => {
+    if (reduced) return;
+    h.value = withDelay(300 + index * 50, withTiming(ratio, { duration: motion.slow, easing: Easing.bezier(...motion.easeOut) }));
+  }, [ratio, index, reduced, h]);
+  const st = useAnimatedStyle(() => ({ height: `${h.value * 100}%` }));
+  return (
+    <View style={styles.barSlot}>
+      <Animated.View style={[styles.bar, st]}>
+        <LinearGradient
+          colors={won ? [palette.gold200, palette.gold600] : negative ? [palette.rubySoft, palette.ruby] : [palette.wine400, palette.wine600]}
+          style={StyleSheet.absoluteFill}
+        />
+      </Animated.View>
+    </View>
+  );
+}
+
+function RankMark({ rank, small }: { rank: number; small?: boolean }) {
+  const size = small ? 26 : 40;
+  const tint =
+    rank === 1 ? palette.gold300 : rank === 2 ? palette.silver : rank === 3 ? palette.bronze : palette.textFaint;
+  return (
+    <View style={[styles.rankMark, { width: size, height: size, borderColor: tint }]}>
+      <RText style={{ fontFamily: fonts.displayBold, fontSize: small ? 13 : 18, lineHeight: small ? 16 : 22 }} color={tint}>
+        {rank || "–"}
+      </RText>
+    </View>
+  );
+}
+
+function ordinal(n: number) {
+  const s = ["th", "st", "nd", "rd"];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
+function formatDate(dateStr: string) {
+  const d = new Date(dateStr);
+  if (isNaN(+d)) return dateStr;
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
+
+const styles = StyleSheet.create({
+  list: { paddingHorizontal: space.xl, paddingTop: space.md },
+  statsCard: { padding: space.xl },
+  statsRow: { flexDirection: "row", alignItems: "center" },
+  statValue: { fontFamily: fonts.displayBold, fontSize: 30, lineHeight: 34 },
+  statDivider: { width: 1, height: 34, backgroundColor: colors.hairline },
+  bars: { flexDirection: "row", alignItems: "flex-end", height: 64, gap: 6 },
+  barSlot: { flex: 1, height: "100%", justifyContent: "flex-end" },
+  bar: { borderTopLeftRadius: 4, borderTopRightRadius: 4, overflow: "hidden" },
+  inlineRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  active: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.md,
+    padding: space.lg,
+    borderRadius: radius.lg,
+    backgroundColor: "rgba(142,27,54,0.28)",
+    borderWidth: 1,
+    borderColor: "rgba(255,107,134,0.35)",
+  },
+  rejoin: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radius.pill,
+    backgroundColor: palette.ruby,
+  },
+  card: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.lg },
+  rankMark: {
+    borderRadius: 999,
+    borderWidth: 1.2,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.25)",
+  },
+  empty: { alignItems: "center", gap: space.sm, paddingVertical: 60, paddingHorizontal: space.xl },
+  standing: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.md,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.sm,
+    borderRadius: radius.md,
+  },
+  standingMe: { backgroundColor: "rgba(227,195,132,0.08)" },
+  tab: {
+    minWidth: 40,
+    height: 36,
+    paddingHorizontal: 12,
+    borderRadius: radius.pill,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: colors.hairline,
+  },
+  tabOn: { backgroundColor: palette.gold300, borderColor: palette.gold300 },
+  table: {
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    overflow: "hidden",
+    marginTop: space.xs,
+  },
+  tableHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    backgroundColor: "rgba(0,0,0,0.25)",
+  },
+  tableRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: space.md,
+    minHeight: 44,
+    borderTopWidth: 1,
+    borderTopColor: colors.divider,
+  },
+  cell: { flex: 1, textAlign: "center" },
+  cellWide: { flex: 1.4, alignItems: "flex-end" },
 });

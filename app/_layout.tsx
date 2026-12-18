@@ -1,14 +1,9 @@
-import {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-  useFonts,
-} from "@expo-google-fonts/inter";
+import { palette } from "@/theme/tokens";
+import { useFonts } from "expo-font";
+import { appFonts } from "@/theme/fonts";
 import { ClerkProvider, useAuth } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Redirect, Stack } from "expo-router";
+import { Redirect, Stack, usePathname } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -16,11 +11,10 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { View, ActivityIndicator } from "react-native";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { UpdateGate } from "@/components/UpdateGate";
 import colors from "@/constants/colors";
 
 SplashScreen.preventAutoHideAsync();
-
-const queryClient = new QueryClient();
 
 const publishableKey =
   process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ??
@@ -29,8 +23,11 @@ const publishableKey =
 
 function RootLayoutNav() {
   const { isLoaded } = useAuth();
+  const pathname = usePathname();
+  // The dev-only design gallery doesn't need sign-in (and web has no secure storage).
+  const skipAuthWait = __DEV__ && pathname === "/design-preview";
 
-  if (!isLoaded) {
+  if (!isLoaded && !skipAuthWait) {
     return (
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.light.background }}>
         <ActivityIndicator color={colors.light.gold} size="large" />
@@ -39,7 +36,7 @@ function RootLayoutNav() {
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ headerShown: false, animation: "fade_from_bottom", contentStyle: { backgroundColor: palette.night } }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="(auth)" />
       <Stack.Screen name="(home)" />
@@ -48,12 +45,7 @@ function RootLayoutNav() {
 }
 
 export default function RootLayout() {
-  const [fontsLoaded, fontError] = useFonts({
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
-    Inter_700Bold,
-  });
+  const [fontsLoaded, fontError] = useFonts(appFonts);
 
   useEffect(() => {
     if (fontsLoaded || fontError) {
@@ -70,11 +62,11 @@ export default function RootLayout() {
     >
       <SafeAreaProvider>
         <ErrorBoundary>
-          <QueryClientProvider client={queryClient}>
             <GestureHandlerRootView style={{ flex: 1 }}>
-              <RootLayoutNav />
+              <UpdateGate>
+                <RootLayoutNav />
+              </UpdateGate>
             </GestureHandlerRootView>
-          </QueryClientProvider>
         </ErrorBoundary>
       </SafeAreaProvider>
     </ClerkProvider>

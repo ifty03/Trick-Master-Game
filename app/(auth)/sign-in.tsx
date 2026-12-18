@@ -1,31 +1,21 @@
 import React, { useState } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  ActivityIndicator,
-  Alert,
-} from "react-native";
-import { useSignIn, useOAuth } from "@clerk/expo";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { useOAuth, useSignIn } from "@clerk/expo";
 import { Link, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
+import { Ionicons } from "@expo/vector-icons";
+import { AuthShell, Divider, ErrorBanner, Field, RoyalBackground, RoyalButton, RText } from "@/components/royal";
+import { palette } from "@/theme/tokens";
+import { tNow, useT } from "@/lib/i18n";
 
 WebBrowser.maybeCompleteAuthSession();
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
-import colors from "@/constants/colors";
+
 
 export default function SignInScreen() {
+  const t = useT();
   const { signIn, errors, fetchStatus } = useSignIn();
   const { startOAuthFlow } = useOAuth({ strategy: "oauth_google" });
-  const insets = useSafeAreaInsets();
   const router = useRouter();
 
   const [email, setEmail] = useState("");
@@ -47,9 +37,9 @@ export default function SignInScreen() {
       console.error("OAuth error", err);
       const errMsg = err?.message || String(err);
       if (errMsg.includes("No matching browser activity") || errMsg.includes("openBrowserAsync")) {
-        setGeneralError("No web browser detected on this device. Please install or enable a web browser (e.g., Google Chrome) to use Google Sign In.");
+        setGeneralError(tNow("No web browser detected on this device. Please install or enable a web browser (e.g., Google Chrome) to use Google Sign In.", "এই ডিভাইসে কোনো ব্রাউজার পাওয়া যায়নি। Google দিয়ে ঢুকতে একটা ব্রাউজার (যেমন Google Chrome) চালু করো।"));
       } else {
-        setGeneralError("Failed to authenticate with Google");
+        setGeneralError(tNow("Failed to authenticate with Google", "Google দিয়ে ঢোকা গেল না"));
       }
     }
   };
@@ -62,7 +52,7 @@ export default function SignInScreen() {
       const res = await signIn.create({ identifier: email });
       if (res.error) {
         console.error("sign-in create error:", JSON.stringify(res.error));
-        setGeneralError(res.error.longMessage || res.error.message || "Sign in failed.");
+        setGeneralError(res.error.longMessage || res.error.message || tNow("Sign in failed.", "সাইন ইন হলো না।"));
         return;
       }
 
@@ -70,7 +60,7 @@ export default function SignInScreen() {
       const passRes = await signIn.password({ password });
       if (passRes.error) {
         console.error("sign-in password error:", JSON.stringify(passRes.error));
-        setGeneralError(passRes.error.longMessage || passRes.error.message || "Sign in failed.");
+        setGeneralError(passRes.error.longMessage || passRes.error.message || tNow("Sign in failed.", "সাইন ইন হলো না।"));
         return;
       }
 
@@ -78,7 +68,7 @@ export default function SignInScreen() {
       if (signIn.status === "complete") {
         const finalizeRes = await signIn.finalize();
         if (finalizeRes.error) {
-          setGeneralError(finalizeRes.error.longMessage || finalizeRes.error.message || "Failed to finalize session.");
+          setGeneralError(finalizeRes.error.longMessage || finalizeRes.error.message || tNow("Failed to finalize session.", "সেশন শুরু করা গেল না।"));
         } else {
           router.replace("/(home)/lobby");
         }
@@ -89,7 +79,7 @@ export default function SignInScreen() {
         if (emailCodeFactor) {
           const sendRes = await signIn.mfa.sendEmailCode();
           if (sendRes.error) {
-            setGeneralError(sendRes.error.longMessage || sendRes.error.message || "Failed to send code.");
+            setGeneralError(sendRes.error.longMessage || sendRes.error.message || tNow("Failed to send code.", "কোড পাঠানো গেল না।"));
           }
         } else {
           const phoneCodeFactor = signIn.supportedSecondFactors?.find(
@@ -98,7 +88,7 @@ export default function SignInScreen() {
           if (phoneCodeFactor) {
             const sendRes = await signIn.mfa.sendPhoneCode();
             if (sendRes.error) {
-              setGeneralError(sendRes.error.longMessage || sendRes.error.message || "Failed to send SMS code.");
+              setGeneralError(sendRes.error.longMessage || sendRes.error.message || tNow("Failed to send SMS code.", "SMS কোড পাঠানো গেল না।"));
             }
           } else {
             setGeneralError(`MFA verification strategy not supported. Factors: ${JSON.stringify(signIn.supportedSecondFactors)}`);
@@ -109,7 +99,7 @@ export default function SignInScreen() {
       }
     } catch (e: any) {
       console.error("sign-in exception:", e);
-      setGeneralError(e?.message || "Sign in failed. Please try again.");
+      setGeneralError(e?.message || tNow("Sign in failed. Please try again.", "সাইন ইন হলো না। আবার চেষ্টা করো।"));
     }
   };
 
@@ -130,25 +120,25 @@ export default function SignInScreen() {
       } else if (phoneCodeFactor) {
         res = await signIn.mfa.verifyPhoneCode({ code });
       } else {
-        setGeneralError("No supported MFA verification strategy found.");
+        setGeneralError(tNow("No supported MFA verification strategy found.", "যাচাইয়ের কোনো সমর্থিত উপায় পাওয়া যায়নি।"));
         return;
       }
 
       if (res.error) {
-        setGeneralError(res.error.longMessage || res.error.message || "Verification failed.");
+        setGeneralError(res.error.longMessage || res.error.message || tNow("Verification failed.", "যাচাই হলো না।"));
         return;
       }
       if (signIn.status === "complete") {
         const finalizeRes = await signIn.finalize();
         if (finalizeRes.error) {
-          setGeneralError(finalizeRes.error.longMessage || finalizeRes.error.message || "Failed to finalize session.");
+          setGeneralError(finalizeRes.error.longMessage || finalizeRes.error.message || tNow("Failed to finalize session.", "সেশন শুরু করা গেল না।"));
         } else {
           router.replace("/(home)/lobby");
         }
       }
     } catch (e: any) {
       console.error("verify exception:", e);
-      setGeneralError(e?.message || "Verification failed.");
+      setGeneralError(e?.message || tNow("Verification failed.", "যাচাই হলো না।"));
     }
   };
 
@@ -169,16 +159,16 @@ export default function SignInScreen() {
       } else if (phoneCodeFactor) {
         res = await signIn.mfa.sendPhoneCode();
       } else {
-        setGeneralError("No supported MFA verification strategy found.");
+        setGeneralError(tNow("No supported MFA verification strategy found.", "যাচাইয়ের কোনো সমর্থিত উপায় পাওয়া যায়নি।"));
         return;
       }
 
       if (res.error) {
-        setGeneralError(res.error.longMessage || res.error.message || "Failed to resend code.");
+        setGeneralError(res.error.longMessage || res.error.message || tNow("Failed to resend code.", "আবার কোড পাঠানো গেল না।"));
       }
     } catch (e: any) {
       console.error("resend code exception:", e);
-      setGeneralError(e?.message || "Failed to resend code.");
+      setGeneralError(e?.message || tNow("Failed to resend code.", "আবার কোড পাঠানো গেল না।"));
     }
   };
 
@@ -192,417 +182,104 @@ export default function SignInScreen() {
       console.error("reset exception:", e);
     }
   };
+  const busy = fetchStatus === "fetching";
 
   if (!signIn) {
     return (
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.light.background }}>
-        <ActivityIndicator color={colors.light.gold} size="large" />
-      </View>
+      <RoyalBackground style={{ alignItems: "center", justifyContent: "center" }}>
+        <ActivityIndicator color={palette.gold300} size="large" />
+      </RoyalBackground>
     );
   }
 
   if (signIn.status === "needs_client_trust" || signIn.status === "needs_second_factor") {
     return (
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
-        <LinearGradient
-          colors={[colors.light.gradientStart, colors.light.gradientMid, colors.light.gradientEnd]}
-          style={StyleSheet.absoluteFill}
+      <AuthShell icon="mail-open-outline" eyebrow={t("One more step", "আর এক ধাপ")} title={t("Check your email", "ইমেইল দেখো")} subtitle={t(`Enter the code we sent to ${email}`, `${email}-এ পাঠানো কোডটা দাও`)}>
+        <Field
+          code
+          value={code}
+          onChangeText={setCode}
+          placeholder="••••••"
+          keyboardType="number-pad"
+          maxLength={6}
+          autoFocus
+          error={errors?.fields?.code?.message}
         />
-        <View style={[styles.container, { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 40 }]}>
-          <View style={styles.logoCircle}>
-            <Ionicons name="mail-outline" size={32} color={colors.light.gold} />
-          </View>
-          <Text style={styles.title}>Check your email</Text>
-          <Text style={styles.subtitle}>Enter the verification code we sent to {email}</Text>
-
-          <View style={styles.card}>
-            <Text style={styles.label}>Verification code</Text>
-            <TextInput
-              style={styles.input}
-              value={code}
-              onChangeText={setCode}
-              placeholder="6-digit code"
-              placeholderTextColor={colors.light.mutedForeground}
-              keyboardType="numeric"
-              autoFocus
-            />
-            {errors?.fields?.code && (
-              <Text style={styles.fieldError}>{errors.fields.code.message}</Text>
-            )}
-            {generalError && <Text style={styles.fieldError}>{generalError}</Text>}
-
-            <Pressable
-              style={({ pressed }) => [
-                styles.button,
-                (!code || fetchStatus === "fetching") && styles.buttonDisabled,
-                pressed && styles.buttonPressed,
-              ]}
-              onPress={handleVerify}
-              disabled={!code || fetchStatus === "fetching"}
-            >
-              {fetchStatus === "fetching" ? (
-                <ActivityIndicator color={colors.light.background} />
-              ) : (
-                <Text style={styles.buttonText}>Verify</Text>
-              )}
-            </Pressable>
-
-            <Pressable onPress={handleResendCode} style={styles.secondaryBtn} disabled={fetchStatus === "fetching"}>
-              <Text style={styles.secondaryBtnText}>Resend code</Text>
-            </Pressable>
-            <Pressable onPress={handleStartOver} style={styles.secondaryBtn} disabled={fetchStatus === "fetching"}>
-              <Text style={styles.secondaryBtnText}>Start over</Text>
-            </Pressable>
-          </View>
+        <ErrorBanner message={generalError} />
+        <RoyalButton label={t("Verify", "যাচাই করো")} onPress={handleVerify} disabled={!code} loading={busy} />
+        <View style={styles.linkRow}>
+          <TextLink label={t("Resend code", "আবার কোড পাঠাও")} onPress={handleResendCode} disabled={busy} />
+          <TextLink label={t("Start over", "আবার শুরু করো")} onPress={handleStartOver} disabled={busy} />
         </View>
-      </KeyboardAvoidingView>
+      </AuthShell>
     );
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <LinearGradient
-        colors={[colors.light.gradientStart, colors.light.gradientMid, colors.light.gradientEnd]}
-        style={StyleSheet.absoluteFill}
-      />
-      <ScrollView
-        contentContainerStyle={[
-          styles.container,
-          { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 40 },
-        ]}
-        keyboardShouldPersistTaps="handled"
-      >
-        {/* Decorative card suit symbols */}
-        <View style={styles.suitRow}>
-          <Text style={styles.suitSymbol}>♠</Text>
-          <Text style={[styles.suitSymbol, { color: colors.light.destructive }]}>♥</Text>
-          <Text style={styles.suitSymbol}>♣</Text>
-          <Text style={[styles.suitSymbol, { color: colors.light.destructive }]}>♦</Text>
-        </View>
-
-        <View style={styles.logoCircle}>
-          <Ionicons name="diamond" size={36} color={colors.light.gold} />
-        </View>
-
-        <Text style={styles.appName}>Trick Master</Text>
-        <Text style={styles.title}>Welcome back</Text>
-        <Text style={styles.subtitle}>Sign in to continue playing</Text>
-
-        <View style={styles.card}>
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>Email address</Text>
-            <View style={styles.inputWrapper}>
-              <Ionicons name="mail-outline" size={18} color={colors.light.mutedForeground} style={styles.inputIcon} />
-              <TextInput
-                style={styles.inputWithIcon}
-                value={email}
-                onChangeText={setEmail}
-                placeholder="you@example.com"
-                placeholderTextColor={colors.light.mutedForeground}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-            </View>
-            {errors?.fields?.identifier && (
-              <Text style={styles.fieldError}>{errors.fields.identifier.message}</Text>
-            )}
-          </View>
-
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>Password</Text>
-            <View style={styles.inputWrapper}>
-              <Ionicons name="lock-closed-outline" size={18} color={colors.light.mutedForeground} style={styles.inputIcon} />
-              <TextInput
-                style={[styles.inputWithIcon, { paddingRight: 48 }]}
-                value={password}
-                onChangeText={setPassword}
-                placeholder="••••••••"
-                placeholderTextColor={colors.light.mutedForeground}
-                secureTextEntry={!showPassword}
-              />
-              <Pressable
-                style={styles.eyeBtn}
-                onPress={() => setShowPassword(!showPassword)}
-              >
-                <Ionicons
-                  name={showPassword ? "eye-off-outline" : "eye-outline"}
-                  size={20}
-                  color={colors.light.mutedForeground}
-                />
-              </Pressable>
-            </View>
-            {errors?.fields?.password && (
-              <Text style={styles.fieldError}>{errors.fields.password.message}</Text>
-            )}
-          </View>
-
-          {generalError && (
-            <View style={styles.errorBanner}>
-              <Ionicons name="alert-circle-outline" size={16} color={colors.light.destructive} />
-              <Text style={styles.errorBannerText}>{generalError}</Text>
-            </View>
-          )}
-
-          <Pressable
-            style={({ pressed }) => [
-              styles.button,
-              (!email || !password || fetchStatus === "fetching") && styles.buttonDisabled,
-              pressed && styles.buttonPressed,
-            ]}
-            onPress={handleSignIn}
-            disabled={!email || !password || fetchStatus === "fetching"}
-          >
-            {fetchStatus === "fetching" ? (
-              <ActivityIndicator color={colors.light.background} />
-            ) : (
-              <Text style={styles.buttonText}>Continue</Text>
-            )}
-          </Pressable>
-
-          <View style={styles.dividerContainer}>
-            <View style={styles.divider} />
-            <Text style={styles.dividerText}>OR</Text>
-            <View style={styles.divider} />
-          </View>
-
-          <Pressable style={({ pressed }) => [styles.googleBtn, pressed && { opacity: 0.8 }]} onPress={onSelectAuth}>
-            <Ionicons name="logo-google" size={20} color={colors.light.foreground} />
-            <Text style={styles.googleBtnText}>Continue with Google</Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>Don't have an account? </Text>
-          <Link href="/(auth)/sign-up">
-            <Text style={styles.link}>Sign up</Text>
+    <AuthShell
+      eyebrow={t("Welcome back", "আবার স্বাগতম")}
+      title="Trick Master"
+      subtitle={t("Sign in and put your brain to work", "সাইন ইন করো, মগজ খাটাও")}
+      footer={
+        <View style={styles.footerRow}>
+          <RText color={palette.textMuted}>{t("New here? ", "নতুন? ")}</RText>
+          <Link href="/(auth)/sign-up" asChild>
+            <Pressable hitSlop={8}>
+              <RText variant="label" color={palette.gold300}>
+                {t("Create an account", "অ্যাকাউন্ট খোলো")}
+              </RText>
+            </Pressable>
           </Link>
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      }
+    >
+      <Field
+        label={t("Email", "ইমেইল")}
+        icon="mail-outline"
+        value={email}
+        onChangeText={setEmail}
+        placeholder="you@example.com"
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="email"
+        error={errors?.fields?.identifier?.message}
+      />
+      <Field
+        label={t("Password", "পাসওয়ার্ড")}
+        icon="lock-closed-outline"
+        password
+        value={password}
+        onChangeText={setPassword}
+        placeholder="••••••••"
+        autoComplete="password"
+        onSubmitEditing={handleSignIn}
+        error={errors?.fields?.password?.message}
+      />
+      <ErrorBanner message={generalError} />
+      <RoyalButton label={t("Continue", "এগিয়ে যাও")} onPress={handleSignIn} disabled={!email || !password} loading={busy} />
+      <Divider label={t("or", "অথবা")} />
+      <RoyalButton
+        label={t("Continue with Google", "Google দিয়ে এগোও")}
+        variant="ghost"
+        onPress={onSelectAuth}
+        icon={<Ionicons name="logo-google" size={16} color={palette.gold300} />}
+      />
+    </AuthShell>
+  );
+}
+
+function TextLink({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+  return (
+    <Pressable onPress={onPress} disabled={disabled} hitSlop={8} style={{ opacity: disabled ? 0.5 : 1 }}>
+      <RText variant="label" color={palette.gold300}>
+        {label}
+      </RText>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1, backgroundColor: colors.light.background },
-  container: {
-    flexGrow: 1,
-    paddingHorizontal: 24,
-    alignItems: "center",
-  },
-  suitRow: {
-    flexDirection: "row",
-    gap: 16,
-    marginBottom: 20,
-    opacity: 0.25,
-  },
-  suitSymbol: {
-    fontSize: 28,
-    color: colors.light.foreground,
-  },
-  logoCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: colors.light.goldGlow,
-    borderWidth: 2,
-    borderColor: colors.light.gold,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 16,
-    shadowColor: colors.light.gold,
-    shadowOpacity: 0.3,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 0 },
-    elevation: 10,
-  },
-  appName: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: colors.light.gold,
-    letterSpacing: 3,
-    textTransform: "uppercase",
-    fontFamily: "Inter_600SemiBold",
-    marginBottom: 12,
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: "700",
-    color: colors.light.foreground,
-    textAlign: "center",
-    fontFamily: "Inter_700Bold",
-    marginBottom: 6,
-  },
-  subtitle: {
-    fontSize: 15,
-    color: colors.light.mutedForeground,
-    textAlign: "center",
-    fontFamily: "Inter_400Regular",
-    marginBottom: 28,
-  },
-  card: {
-    width: "100%",
-    backgroundColor: colors.light.card,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.light.border,
-    padding: 24,
-    gap: 18,
-    marginBottom: 24,
-    shadowColor: "#000",
-    shadowOpacity: 0.3,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 8,
-  },
-  inputGroup: { gap: 8 },
-  label: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.light.foreground,
-    fontFamily: "Inter_600SemiBold",
-  },
-  input: {
-    backgroundColor: colors.light.input,
-    borderWidth: 1,
-    borderColor: colors.light.border,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    fontSize: 15,
-    color: colors.light.foreground,
-    fontFamily: "Inter_400Regular",
-    width: "100%",
-  },
-  inputWrapper: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.light.input,
-    borderWidth: 1,
-    borderColor: colors.light.border,
-    borderRadius: 12,
-  },
-  inputIcon: {
-    paddingLeft: 14,
-  },
-  inputWithIcon: {
-    flex: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 14,
-    fontSize: 15,
-    color: colors.light.foreground,
-    fontFamily: "Inter_400Regular",
-  },
-  passwordRow: { position: "relative" },
-  passwordInput: { paddingRight: 48 },
-  eyeBtn: {
-    position: "absolute",
-    right: 12,
-    top: 0,
-    bottom: 0,
-    justifyContent: "center",
-  },
-  fieldError: {
-    fontSize: 12,
-    color: colors.light.destructive,
-    fontFamily: "Inter_400Regular",
-  },
-  errorBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    backgroundColor: `${colors.light.destructive}18`,
-    borderRadius: 10,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: `${colors.light.destructive}30`,
-  },
-  errorBannerText: {
-    fontSize: 13,
-    color: colors.light.destructive,
-    fontFamily: "Inter_400Regular",
-    flex: 1,
-  },
-  button: {
-    backgroundColor: colors.light.gold,
-    borderRadius: 12,
-    paddingVertical: 16,
-    alignItems: "center",
-    marginTop: 4,
-    shadowColor: colors.light.gold,
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
-  },
-  buttonDisabled: { opacity: 0.4, shadowOpacity: 0 },
-  buttonPressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
-  buttonText: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: colors.light.background,
-    fontFamily: "Inter_700Bold",
-  },
-  dividerContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginVertical: 4,
-  },
-  divider: {
-    flex: 1,
-    height: 1,
-    backgroundColor: colors.light.border,
-  },
-  dividerText: {
-    marginHorizontal: 14,
-    fontSize: 12,
-    color: colors.light.mutedForeground,
-    fontFamily: "Inter_600SemiBold",
-    letterSpacing: 1,
-  },
-  googleBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.light.border,
-    backgroundColor: colors.light.cardElevated,
-    gap: 12,
-  },
-  googleBtnText: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: colors.light.foreground,
-    fontFamily: "Inter_600SemiBold",
-  },
-  secondaryBtn: { alignItems: "center", paddingVertical: 8 },
-  secondaryBtnText: {
-    color: colors.light.gold,
-    fontSize: 14,
-    fontFamily: "Inter_400Regular",
-  },
-  footer: {
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  footerText: {
-    color: colors.light.mutedForeground,
-    fontSize: 14,
-    fontFamily: "Inter_400Regular",
-  },
-  link: {
-    color: colors.light.gold,
-    fontSize: 14,
-    fontWeight: "600",
-    fontFamily: "Inter_600SemiBold",
-  },
+  linkRow: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 4 },
+  footerRow: { flexDirection: "row", alignItems: "center" },
 });

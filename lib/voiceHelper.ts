@@ -1,113 +1,113 @@
+// The Bengali announcer. Plays a recorded clip when one exists for the line
+// (Bangla first, then English), otherwise speaks it with the phone's voice:
+// in Bengali when the phone has a Bengali voice, else in Banglish. The phone
+// voice can be switched off in Settings, leaving only the recordings.
 import * as Speech from "expo-speech";
 import * as SecureStore from "expo-secure-store";
-import { useEffect, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { createAudioPlayer, type AudioPlayer } from "expo-audio";
+import { phoneVoicePref, voiceMutedPref, usePref } from "@/lib/prefs";
+import { fillLine, LINES, RECORDED_ONLY, type VoiceLine } from "@/lib/voiceLines";
+import { CLIPS_BN, CLIPS_EN } from "@/lib/voiceClips";
+import { duckMusic } from "@/lib/music";
 
-const SECURE_STORE_KEY = "voice_feedback_muted";
-
-let globalMuted = false;
-const listeners = new Set<(muted: boolean) => void>();
-
-// Load initial mute value asynchronously
-SecureStore.getItemAsync(SECURE_STORE_KEY)
-  .then((val) => {
-    if (val !== null) {
-      globalMuted = val === "true";
-      listeners.forEach((l) => l(globalMuted));
-    }
+// The mute setting used to live in SecureStore; carry it over once.
+const OLD_KEY = "voice_feedback_muted";
+AsyncStorage.getItem("pref.voiceMuted")
+  .then(async (v) => {
+    if (v !== null) return;
+    const old = await SecureStore.getItemAsync(OLD_KEY).catch(() => null);
+    if (old === "true") voiceMutedPref.set(true);
   })
-  .catch((err) => console.error("Failed to load voice muted setting", err));
+  .catch(() => {});
 
-// Human-like voice selection
-let selectedVoiceIdentifier: string | undefined = undefined;
-let isVoiceInitialized = false;
+let bengaliVoice: string | undefined;
+let fallbackVoice: string | undefined;
+let hasBengali = false;
+let initPromise: Promise<void> | null = null;
 
-export async function initVoice() {
-  if (isVoiceInitialized) return;
-  try {
-    const voices = await Speech.getAvailableVoicesAsync();
-    
-    // Filter English voices
-    const englishVoices = voices.filter(
-      (v) => v.language.startsWith("en-") || v.language === "en"
-    );
-
-    if (englishVoices.length > 0) {
-      // 1. Look for Enhanced quality voice (available on iOS and some Android devices)
-      const enhancedVoice = englishVoices.find(
-        (v) =>
-          (v.quality as string) === "enhanced" ||
-          v.name.toLowerCase().includes("enhanced") ||
-          v.name.toLowerCase().includes("premium")
-      );
-
-      if (enhancedVoice) {
-        selectedVoiceIdentifier = enhancedVoice.identifier;
-        console.log(`[VoiceHelper] Selected enhanced voice: ${enhancedVoice.name}`);
-      } else {
-        // 2. Look for preferred providers (Siri, Google) which sound much better than basic default TTS
-        const preferredVoice = englishVoices.find(
-          (v) =>
-            v.name.toLowerCase().includes("google") ||
-            v.name.toLowerCase().includes("siri")
-        );
-        selectedVoiceIdentifier = preferredVoice?.identifier || englishVoices[0].identifier;
-        console.log(`[VoiceHelper] Selected preferred voice: ${preferredVoice?.name || englishVoices[0].name}`);
+export function initVoice() {
+  if (!initPromise) {
+    initPromise = (async () => {
+      try {
+        const voices = await Speech.getAvailableVoicesAsync();
+        const bn = voices.filter((v) => v.language?.toLowerCase().startsWith("bn"));
+        // Prefer Bangladesh Bengali, then any Bengali voice; enhanced quality first.
+        const rank = (v: Speech.Voice) =>
+          (v.language.toLowerCase().includes("bd") ? 2 : 0) + ((v.quality as string) === "Enhanced" || (v.quality as string) === "enhanced" ? 1 : 0);
+        bn.sort((a, b) => rank(b) - rank(a));
+        if (bn[0]) {
+          hasBengali = true;
+          bengaliVoice = bn[0].identifier;
+        }
+        // For Banglish, an Indian English voice pronounces it best.
+        const en = voices.filter((v) => v.language?.startsWith("en"));
+        fallbackVoice = (en.find((v) => v.language === "en-IN") ?? en.find((v) => /google|siri|enhanced/i.test(v.name)) ?? en[0])?.identifier;
+      } catch {
+        // use the system default voice
       }
-    }
-    isVoiceInitialized = true;
-  } catch (err) {
-    console.warn("[VoiceHelper] Error querying voices, using system default.", err);
+    })();
   }
+  return initPromise;
 }
-
-// Pre-initialize voice options
 initVoice();
 
 export function useVoiceSettings() {
-  const [isMuted, setIsMuted] = useState(globalMuted);
-
-  useEffect(() => {
-    setIsMuted(globalMuted);
-    const listener = (muted: boolean) => {
-      setIsMuted(muted);
-    };
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  }, []);
-
-  const setMuted = async (muted: boolean) => {
-    globalMuted = muted;
-    listeners.forEach((l) => l(muted));
-    try {
-      await SecureStore.setItemAsync(SECURE_STORE_KEY, muted ? "true" : "false");
-    } catch (err) {
-      console.error("Failed to save voice muted setting", err);
-    }
-  };
-
+  const [isMuted, setMuted] = usePref(voiceMutedPref);
   return { isMuted, setMuted };
 }
 
 export function isVoiceMuted() {
-  return globalMuted;
+  return voiceMutedPref.get();
 }
 
-export async function speakHumanLike(text: string) {
-  if (globalMuted) return;
+let clipPlayer: AudioPlayer | null = null;
+let lastSaid: Partial<Record<VoiceLine, number>> = {};
+const pick = <T,>(arr: T[], line: VoiceLine) => {
+  // random, but never the same variant twice in a row
+  let i = Math.floor(Math.random() * arr.length);
+  if (arr.length > 1 && i === lastSaid[line]) i = (i + 1) % arr.length;
+  lastSaid[line] = i;
+  return { item: arr[i], index: i };
+};
 
-  // Make sure we stop any active speaking first to avoid overlapping robotic voices
-  Speech.stop();
+/** Say one of the announcer's lines. */
+export async function say(line: VoiceLine, vars: Record<string, string | number> = {}) {
+  if (voiceMutedPref.get()) return;
 
-  if (!isVoiceInitialized) {
-    await initVoice();
+  const clips = CLIPS_BN[line]?.length ? CLIPS_BN[line] : CLIPS_EN[line];
+  if (!clips?.length && (RECORDED_ONLY.has(line) || !phoneVoicePref.get())) return;
+  duckMusic(); // keep the line clear over the background music
+
+  if (clips?.length) {
+    try {
+      Speech.stop();
+      clipPlayer?.remove();
+      clipPlayer = createAudioPlayer(pick(clips, line).item);
+      clipPlayer.play();
+      return;
+    } catch {
+      // fall through to speech
+    }
   }
 
-  // Speak with more natural cadence (rate: ~0.95, pitch: ~1.0) using the selected human-like voice
+  await initVoice();
+  const set = LINES[line];
+  const { index } = pick(hasBengali ? set.bn : set.roman, line);
+  const text = fillLine((hasBengali ? set.bn : set.roman)[index], vars);
+  Speech.stop();
   Speech.speak(text, {
-    voice: selectedVoiceIdentifier,
-    rate: 0.92, // Slightly slower rate sounds less mechanical
-    pitch: 1.0, // Natural pitch
+    language: hasBengali ? "bn-BD" : undefined,
+    voice: hasBengali ? bengaliVoice : fallbackVoice,
+    rate: hasBengali ? 0.95 : 0.9,
+    pitch: 1.05,
   });
+}
+
+/** Speak free text (kept for older call sites). */
+export async function speakHumanLike(text: string) {
+  if (voiceMutedPref.get()) return;
+  await initVoice();
+  Speech.stop();
+  Speech.speak(text, { voice: fallbackVoice, rate: 0.92, pitch: 1.0 });
 }
