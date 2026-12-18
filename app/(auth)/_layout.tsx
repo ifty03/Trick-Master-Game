@@ -1,3 +1,4 @@
+import { palette } from "@/theme/tokens";
 import { Redirect, Stack } from "expo-router";
 import { useAuth } from "@clerk/expo";
 
@@ -9,7 +10,7 @@ export default function AuthLayout() {
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ headerShown: false, animation: "fade_from_bottom", contentStyle: { backgroundColor: palette.night } }}>
       <Stack.Screen name="sign-in" />
       <Stack.Screen name="sign-up" />
     </Stack>

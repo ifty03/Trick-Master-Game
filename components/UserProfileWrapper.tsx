@@ -1,19 +1,15 @@
-import React, { useState, useEffect } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  StyleSheet,
-  ActivityIndicator,
-} from "react-native";
+import React, { useEffect, useState } from "react";
+import { StyleSheet, View } from "react-native";
 import { useUser } from "@clerk/expo";
+import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { apiFetch } from "@/lib/api";
-import colors from "@/constants/colors";
-import CustomAlert from "@/components/CustomAlert";
+import { Caps, Dialog, Field, GlassPanel, RoyalButton, RText } from "@/components/royal";
+import { palette, radius, space } from "@/theme/tokens";
+import { useT } from "@/lib/i18n";
 
 export default function UserProfileWrapper() {
+  const t = useT();
   const { user } = useUser();
   const [username, setUsername] = useState("");
   const [firstName, setFirstName] = useState("");
@@ -51,7 +47,7 @@ export default function UserProfileWrapper() {
 
   const handleSave = async () => {
     if (!firstName.trim()) {
-      showAlert("error", "Error", "First Name cannot be empty");
+      showAlert("error", t("Error", "সমস্যা"), t("First name can't be empty", "নামের প্রথম অংশ খালি রাখা যাবে না"));
       return;
     }
     setLoading(true);
@@ -76,157 +72,67 @@ export default function UserProfileWrapper() {
       });
 
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      showAlert("success", "Success", "Profile details updated successfully!");
+      showAlert("success", t("Done", "হয়ে গেছে"), t("Profile updated.", "প্রোফাইল বদলানো হয়েছে।"));
     } catch (e: any) {
       console.error("Update profile error:", e);
-      showAlert("error", "Error", e?.message || "Failed to update profile details");
+      showAlert("error", t("Error", "সমস্যা"), e?.message || t("Failed to update your profile", "প্রোফাইল বদলানো গেল না"));
     } finally {
       setLoading(false);
     }
   };
 
-  const email = user.emailAddresses[0]?.emailAddress || "No email linked";
+  const email = user.emailAddresses[0]?.emailAddress || t("No email linked", "কোনো ইমেইল যুক্ত নেই");
+  const changed = firstName.trim() !== (user.firstName || "") || lastName.trim() !== (user.lastName || "");
 
   return (
     <View style={styles.container}>
-      <Text style={styles.sectionTitle}>Account Details</Text>
-      
-      <View style={styles.formCard}>
-        {/* Username */}
-        <View style={styles.inputGroup}>
-          <Text style={styles.inputLabel}>Username (Read-Only)</Text>
-          <TextInput
-            style={[styles.input, styles.inputDisabled]}
-            value={username}
-            editable={false}
-            selectTextOnFocus={false}
-          />
+      <Caps style={styles.label}>{t("Your name at the table", "টেবিলে তোমার নাম")}</Caps>
+      <GlassPanel radius={radius.xl} style={styles.card}>
+        <View style={styles.nameRow}>
+          <View style={{ flex: 1 }}>
+            <Field label={t("First name", "নামের প্রথম অংশ")} value={firstName} onChangeText={setFirstName} placeholder={t("First name", "নামের প্রথম অংশ")} autoComplete="given-name" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Field label={t("Last name", "নামের শেষ অংশ")} value={lastName} onChangeText={setLastName} placeholder={t("Last name", "নামের শেষ অংশ")} autoComplete="family-name" />
+          </View>
         </View>
-
-        {/* First Name */}
-        <View style={styles.inputGroup}>
-          <Text style={styles.inputLabel}>First Name</Text>
-          <TextInput
-            style={styles.input}
-            value={firstName}
-            onChangeText={setFirstName}
-            placeholder="First Name"
-            placeholderTextColor={colors.light.mutedForeground}
-          />
+        <View style={styles.readOnly}>
+          <ReadOnly label={t("Username", "ইউজারনেম")} value={username} />
+          <ReadOnly label={t("Email", "ইমেইল")} value={email} />
         </View>
+        <RoyalButton label={t("Save changes", "সেভ করো")} onPress={handleSave} loading={loading} disabled={!changed || !firstName.trim()} />
+      </GlassPanel>
 
-        {/* Last Name */}
-        <View style={styles.inputGroup}>
-          <Text style={styles.inputLabel}>Last Name</Text>
-          <TextInput
-            style={styles.input}
-            value={lastName}
-            onChangeText={setLastName}
-            placeholder="Last Name"
-            placeholderTextColor={colors.light.mutedForeground}
-          />
-        </View>
-
-        {/* Email (Read-Only) */}
-        <View style={styles.inputGroup}>
-          <Text style={styles.inputLabel}>Email Address (Read-Only)</Text>
-          <TextInput
-            style={[styles.input, styles.inputDisabled]}
-            value={email}
-            editable={false}
-            selectTextOnFocus={false}
-          />
-        </View>
-
-        {/* Save Button */}
-        <Pressable
-          style={({ pressed }) => [
-            styles.saveBtn,
-            pressed && { opacity: 0.9, transform: [{ scale: 0.98 }] },
-            loading && styles.saveBtnDisabled,
-          ]}
-          onPress={handleSave}
-          disabled={loading}
-        >
-          {loading ? (
-            <ActivityIndicator color={colors.light.background} size="small" />
-          ) : (
-            <Text style={styles.saveBtnText}>Save Changes</Text>
-          )}
-        </Pressable>
-      </View>
-
-      <CustomAlert
+      <Dialog
         visible={alertConfig.visible}
-        type={alertConfig.type}
+        onClose={() => setAlertConfig((prev) => ({ ...prev, visible: false }))}
+        tone={alertConfig.type === "error" ? "ruby" : "gold"}
+        icon={alertConfig.type === "success" ? "checkmark-circle-outline" : alertConfig.type === "error" ? "alert-circle-outline" : "information-circle-outline"}
         title={alertConfig.title}
         message={alertConfig.message}
-        onClose={() => setAlertConfig((prev) => ({ ...prev, visible: false }))}
+        footer={<RoyalButton label="OK" onPress={() => setAlertConfig((prev) => ({ ...prev, visible: false }))} style={{ flex: 1 }} />}
       />
     </View>
   );
 }
 
+function ReadOnly({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.readOnlyRow}>
+      <Caps style={{ width: 82 }}>{label}</Caps>
+      <RText variant="bodySmall" color={palette.textSoft} numberOfLines={1} style={{ flex: 1 }}>
+        {value}
+      </RText>
+      <Ionicons name="lock-closed-outline" size={12} color={palette.textFaint} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: {
-    width: "100%",
-    marginTop: 10,
-  },
-  sectionTitle: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.light.gold,
-    textTransform: "uppercase",
-    letterSpacing: 1,
-    marginBottom: 8,
-  },
-  formCard: {
-    backgroundColor: colors.light.card,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: colors.light.border,
-    padding: 16,
-    gap: 14,
-  },
-  inputGroup: {
-    gap: 6,
-  },
-  inputLabel: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.light.mutedForeground,
-    fontFamily: "Inter_600SemiBold",
-  },
-  input: {
-    backgroundColor: colors.light.background,
-    borderWidth: 1,
-    borderColor: colors.light.border,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-    color: colors.light.foreground,
-    fontFamily: "Inter_400Regular",
-  },
-  inputDisabled: {
-    opacity: 0.65,
-    backgroundColor: colors.light.muted,
-  },
-  saveBtn: {
-    backgroundColor: colors.light.gold,
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 8,
-  },
-  saveBtnDisabled: {
-    backgroundColor: colors.light.muted,
-  },
-  saveBtnText: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: colors.light.background,
-    fontFamily: "Inter_700Bold",
-  },
+  container: { width: "100%", gap: space.sm },
+  label: { marginLeft: space.xs },
+  card: { padding: space.lg, gap: space.lg },
+  nameRow: { flexDirection: "row", gap: space.md },
+  readOnly: { gap: space.sm, paddingHorizontal: space.xs },
+  readOnlyRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
 });

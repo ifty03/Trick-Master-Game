@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { useUser, useAuth } from "@clerk/expo";
 import { setApiTokenGetter, apiFetch } from "@/lib/api";
-import { getSocket } from "@/lib/socket";
+import { connectSignedIn, joinUserChannel } from "@/lib/socket";
 import type { Profile } from "@/types/game";
 
 interface AuthContextValue {
@@ -56,7 +56,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         });
         setProfile(data);
 
-        getSocket().connect();
+        connectSignedIn();
+        joinUserChannel(user.id);
         setIsSocketReady(true);
       } catch (e) {
         console.error("Profile setup error:", e);

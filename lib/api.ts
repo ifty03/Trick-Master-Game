@@ -8,6 +8,11 @@ export function setApiTokenGetter(fn: GetToken) {
   getTokenFn = fn;
 }
 
+/** The signed-in user's session token, or null when signed out. */
+export function getApiToken(): Promise<string | null> {
+  return getTokenFn();
+}
+
 export function getApiUrl(): string {
   return API_URL.replace(/\/$/, "");
 }

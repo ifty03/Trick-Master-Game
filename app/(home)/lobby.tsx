@@ -1,33 +1,55 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
-  View,
-  Text,
+  ActivityIndicator,
+  Alert,
   FlatList,
   Pressable,
+  RefreshControl,
+  ScrollView,
   StyleSheet,
   TextInput,
-  Modal,
-  ActivityIndicator,
-  RefreshControl,
-  Platform,
-  Alert,
-  ScrollView,
-  KeyboardAvoidingView,
-  Image,
+  View,
 } from "react-native";
-import { useRouter, useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useAuth, useUser } from "@clerk/expo";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
-import colors from "@/constants/colors";
+import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { useAuthContext } from "@/context/AuthContext";
 import { useGameSocket } from "@/hooks/useGameSocket";
 import { apiFetch, ApiError } from "@/lib/api";
 import type { Room } from "@/types/game";
+import {
+  ArchOutline,
+  Avatar,
+  Caps,
+  Chip,
+  Dialog,
+  Divider,
+  Field,
+  GlassPanel,
+  GoldText,
+  IconButton,
+  JaliPattern,
+  Medallion,
+  Rise,
+  RoyalBackground,
+  RoyalButton,
+  RText,
+  Sheet,
+  Stepper,
+  Toggle,
+  useReducedMotion,
+} from "@/components/royal";
+import { colors, fonts, gradients, palette, radius, shadow, space } from "@/theme/tokens";
+import { useT } from "@/lib/i18n";
+import { tutorialDonePref, usePref } from "@/lib/prefs";
+
 
 export default function LobbyScreen() {
+  const t = useT();
   const router = useRouter();
   const { signOut } = useAuth();
   const { user } = useUser();
@@ -39,8 +61,21 @@ export default function LobbyScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  // Practice vs bots
+  const [showPractice, setShowPractice] = useState(false);
+  const [practiceBots, setPracticeBots] = useState(3);
+  const [practiceRounds, setPracticeRounds] = useState(3);
+  const [practiceRoast, setPracticeRoast] = useState(true);
+  const [practiceChallenges, setPracticeChallenges] = useState(true);
+  const [startingPractice, setStartingPractice] = useState(false);
+  const [tutorialDone, setTutorialDone] = usePref(tutorialDonePref);
+  const [startingTutorial, setStartingTutorial] = useState(false);
   const [roomName, setRoomName] = useState("");
   const [isPrivate, setIsPrivate] = useState(false);
+  // Roast moments: follows "private" (friends) until the player sets it.
+  const [roastChoice, setRoastChoice] = useState<boolean | null>(null);
+  const roastMode = roastChoice ?? isPrivate;
+  const [challengeMode, setChallengeMode] = useState(true);
   const [createPassword, setCreatePassword] = useState("");
   const [cardsPerPlayer, setCardsPerPlayer] = useState(10);
   const [totalRounds, setTotalRounds] = useState(3);
@@ -111,6 +146,8 @@ export default function LobbyScreen() {
           cards_per_player: cardsPerPlayer,
           total_rounds: totalRounds,
           password: isPrivate && createPassword.trim() ? createPassword.trim() : null,
+          roast_mode: roastMode,
+          challenge_mode: challengeMode,
           username: displayName,
         }),
       });
@@ -120,10 +157,50 @@ export default function LobbyScreen() {
       setRoomName("");
       router.push(`/(home)/room/${data.room.id}`);
     } catch (e) {
-      const msg = e instanceof ApiError ? e.message : "Unknown error";
-      Alert.alert("Error creating room", msg);
+      const msg = e instanceof ApiError ? e.message : t("Unknown error", "অজানা সমস্যা");
+      Alert.alert(t("Could not create the table", "টেবিল খোলা গেল না"), msg);
     } finally {
       setCreating(false);
+    }
+  };
+
+  /** The guided first game: two bots, two short rounds, no roasts or challenges. */
+  const startTutorial = async () => {
+    setStartingTutorial(true);
+    try {
+      const data = await apiFetch<{ room: Room }>("/rooms/practice", {
+        method: "POST",
+        body: JSON.stringify({ username: displayName, bots: 2, cards_per_player: 10, total_rounds: 2, roast_mode: false, challenge_mode: false }),
+      });
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      router.push(`/(home)/game/${data.room.id}?tutorial=1` as never);
+    } catch (e) {
+      Alert.alert(t("Guided game", "শেখার খেলা"), e instanceof ApiError ? e.message : t("Could not start the guided game", "শেখার খেলা শুরু করা গেল না"));
+    } finally {
+      setStartingTutorial(false);
+    }
+  };
+
+  const startPractice = async () => {
+    setStartingPractice(true);
+    try {
+      const data = await apiFetch<{ room: Room }>("/rooms/practice", {
+        method: "POST",
+        body: JSON.stringify({
+          username: displayName,
+          bots: practiceBots,
+          total_rounds: practiceRounds,
+          roast_mode: practiceRoast,
+          challenge_mode: practiceChallenges,
+        }),
+      });
+      setShowPractice(false);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      router.push(`/(home)/game/${data.room.id}`);
+    } catch (e) {
+      Alert.alert(t("Practice", "অনুশীলন"), e instanceof ApiError ? e.message : t("Could not start a practice game", "অনুশীলন শুরু করা গেল না"));
+    } finally {
+      setStartingPractice(false);
     }
   };
 
@@ -137,13 +214,13 @@ export default function LobbyScreen() {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       router.push(`/(home)/room/${room.id}`);
     } catch (e) {
-      const msg = e instanceof ApiError ? e.message : "Failed to join room";
-      Alert.alert("Error", msg);
+      const msg = e instanceof ApiError ? e.message : t("Failed to join room", "টেবিলে বসা গেল না");
+      Alert.alert(t("Error", "সমস্যা"), msg);
     }
   };
 
   const handleRoomPress = (room: Room) => {
-    if (room.password) {
+    if (room.is_private ?? !!room.password) {
       setSelectedRoom(room);
       setJoinPassword("");
       setShowPasswordModal(true);
@@ -152,11 +229,8 @@ export default function LobbyScreen() {
     }
   };
 
+  // The server checks the password (the app never sees it).
   const submitJoinPassword = () => {
-    if (selectedRoom?.password && joinPassword !== selectedRoom.password) {
-      Alert.alert("Incorrect Password", "The password you entered is incorrect.");
-      return;
-    }
     setShowPasswordModal(false);
     if (selectedRoom) joinRoom(selectedRoom, joinPassword);
   };
@@ -169,417 +243,505 @@ export default function LobbyScreen() {
       const room = await apiFetch<Room>(`/rooms/search/${q}`);
       handleRoomPress(room);
     } catch {
-      Alert.alert("Room Not Found", "No room found with that code.");
+      Alert.alert(t("Table not found", "টেবিল পাওয়া যায়নি"), t("No table found with that code.", "এই কোডে কোনো টেবিল নেই।"));
     } finally {
       setSearching(false);
     }
   };
+  const renderRoom = ({ item, index }: { item: Room; index: number }) => (
+    <Rise index={Math.min(index, 8)} delay={260}>
+      <RoomCard room={item} onPress={() => handleRoomPress(item)} />
+    </Rise>
+  );
 
-  const renderRoom = ({ item }: { item: Room }) => {
-    const roomPrivate = !!item.password;
-    const accentColor = roomPrivate ? colors.light.gold : colors.light.accent;
-    const glowColor = roomPrivate ? colors.light.goldGlow : colors.light.emeraldGlow;
-
-    return (
-      <Pressable
-        style={({ pressed }) => [styles.roomCard, pressed && styles.roomCardPressed]}
-        onPress={() => handleRoomPress(item)}
-      >
-        <LinearGradient
-          colors={roomPrivate ? ["#1E1628", "#1A1230"] : ["#0F1E28", "#0E1824"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.roomCardGradient}
-        >
-          {/* Decorative suit watermark */}
-          <Text style={[styles.roomSuitDecor, { color: accentColor }]}>{roomPrivate ? "♦" : "♠"}</Text>
-
-          {/* Top accent line */}
-          <View style={[styles.roomAccentLine, { backgroundColor: accentColor }]} />
-
-          {/* Card body */}
-          <View style={styles.roomCardBody}>
-            <View style={styles.roomCardLeft}>
-              <View style={[styles.roomIconBg, { backgroundColor: glowColor, borderColor: accentColor + "30" }]}>
-                <Ionicons name={roomPrivate ? "lock-closed" : "card"} size={20} color={accentColor} />
-              </View>
-              <View style={styles.roomCardInfo}>
-                <Text style={styles.roomName} numberOfLines={1}>{item.name}</Text>
-                <View style={styles.roomChipsRow}>
-                  {item.short_id && (
-                    <View style={[styles.roomChip, { backgroundColor: glowColor, borderColor: accentColor + "25" }]}>
-                      <Text style={[styles.roomChipText, { color: accentColor }]}>{item.short_id}</Text>
-                    </View>
-                  )}
-                  <View style={styles.roomChip}>
-                    <Text style={styles.roomChipText}>🃏 {item.cards_per_player}</Text>
-                  </View>
-                  <View style={styles.roomChip}>
-                    <Text style={styles.roomChipText}>🔄 {item.total_rounds}</Text>
-                  </View>
-                </View>
-              </View>
-            </View>
-            <View style={[styles.joinPill, { backgroundColor: glowColor, borderColor: accentColor + "30" }]}>
-              <Text style={[styles.joinPillText, { color: accentColor }]}>{roomPrivate ? "Unlock" : "Join"}</Text>
-              <Ionicons name={roomPrivate ? "key" : "arrow-forward"} size={14} color={accentColor} />
-            </View>
-          </View>
-        </LinearGradient>
-      </Pressable>
-    );
-  };
-
-  return (
-    <View style={[styles.container, { paddingTop: insets.top + (Platform.OS === "web" ? 67 : 0) }]}>
-      <LinearGradient
-        colors={[colors.light.gradientStart, colors.light.gradientMid, colors.light.gradientEnd]}
-        style={StyleSheet.absoluteFill}
-      />
-
-      {/* Header — clean: avatar+name on left, history icon on right */}
-      <View style={styles.header}>
-        <View style={styles.userInfoRow}>
-          <Pressable onPress={() => router.push("/(home)/settings")} style={styles.avatarBtn}>
-            {user?.imageUrl ? (
-              <Image source={{ uri: user.imageUrl }} style={{ width: "100%", height: "100%", borderRadius: 22 }} />
-            ) : (
-              <LinearGradient colors={[colors.light.gold, colors.light.goldLight]} style={styles.avatarGradient}>
-                <Text style={styles.avatarText}>{displayName ? displayName.charAt(0).toUpperCase() : "P"}</Text>
-              </LinearGradient>
-            )}
-          </Pressable>
+  const header = (
+    <View style={{ gap: space.xl }}>
+      {/* Greeting */}
+      <Rise style={styles.header}>
+        <Pressable onPress={() => router.push("/(home)/settings")} style={styles.userRow} accessibilityLabel="Profile and settings">
+          <Avatar name={displayName} uri={user?.imageUrl} size={46} />
           <View>
-            <Text style={styles.greeting}>Welcome back</Text>
-            <Text style={styles.username}>{displayName}</Text>
+            <Caps>Welcome back</Caps>
+            <RText variant="heading" numberOfLines={1} style={{ maxWidth: 200 }}>
+              {displayName}
+            </RText>
           </View>
-        </View>
-        <Pressable onPress={() => router.push("/(home)/history")} style={styles.headerBtn}>
-          <Ionicons name="time-outline" size={22} color={colors.light.mutedForeground} />
         </Pressable>
-      </View>
+        <View style={styles.headerActions}>
+          <IconButton icon="stats-chart-outline" label={t("Your stats", "তোমার পরিসংখ্যান")} onPress={() => router.push("/(home)/stats" as never)} />
+          <IconButton icon="time-outline" label={t("Game history", "খেলার ইতিহাস")} onPress={() => router.push("/(home)/history")} />
+          <IconButton icon="settings-outline" label={t("Settings", "সেটিংস")} onPress={() => router.push("/(home)/settings")} />
+        </View>
+      </Rise>
 
-      {/* Hero Action Banner — Create + Join by Code grouped */}
-      <View style={styles.heroBanner}>
-        <LinearGradient colors={["#1A1545", "#12162E"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroBannerGradient}>
-          <Text style={styles.heroSuitWatermark}>♠ ♥ ♦ ♣</Text>
-          <View style={styles.heroContent}>
-            <View style={styles.heroTextCol}>
-              <Text style={styles.heroTitle}>Ready to Play?</Text>
-              <Text style={styles.heroSubtitle}>Create a new table or join with a code</Text>
-            </View>
-            <Pressable style={({ pressed }) => [styles.heroCreateBtn, pressed && { opacity: 0.85, transform: [{ scale: 0.96 }] }]} onPress={() => setShowCreateModal(true)}>
-              <Ionicons name="add-circle" size={20} color={colors.light.background} />
-              <Text style={styles.heroCreateBtnText}>New Game</Text>
-            </Pressable>
+      {/* Hero */}
+      <Rise delay={90}>
+        <View style={styles.hero}>
+          <LinearGradient
+            colors={[...gradients.hero.colors]}
+            locations={[...gradients.hero.locations]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+          <JaliPattern opacity={0.08} spacing={14} />
+          <ArchOutline width={150} height={170} style={styles.heroArch} draw={false} />
+          <View style={styles.heroBody}>
+            <Caps color={palette.gold300}>{t("Card game · Brain training", "বুদ্ধির খেলা")}</Caps>
+            <GoldText variant="title">{t("Ready to outsmart them?", "বুদ্ধির লড়াইয়ে নামবে?")}</GoldText>
+            <RText variant="bodySmall" color={palette.textSoft} style={{ maxWidth: 210 }}>
+              {t("Predict, plan and outplay your friends. Open a table or join one with its code.", "হিসাব করো, পরিকল্পনা করো, বন্ধুদের হারাও। নতুন টেবিল খোলো বা কোড দিয়ে বসে পড়ো।")}
+            </RText>
           </View>
-          <View style={styles.heroSearchRow}>
-            <View style={styles.heroSearchPill}>
-              <Ionicons name="key-outline" size={16} color={colors.light.mutedForeground} />
+          <RoyalButton
+            label={t("Create table", "টেবিল খোলো")}
+            onPress={() => setShowCreateModal(true)}
+            icon={<Ionicons name="add" size={16} color={colors.textOnGold} />}
+          />
+          <RoyalButton
+            label={t("Practice vs bots", "বটের সাথে অনুশীলন")}
+            variant="glass"
+            height={44}
+            onPress={() => setShowPractice(true)}
+            icon={<Ionicons name="hardware-chip-outline" size={15} color={palette.gold200} />}
+          />
+          <View style={styles.codeRow}>
+            <View style={styles.codeField}>
+              <Ionicons name="key-outline" size={16} color={palette.textMuted} />
               <TextInput
-                style={styles.heroSearchInput}
-                placeholder="Enter room code"
-                placeholderTextColor={colors.light.mutedForeground}
+                style={styles.codeInput}
+                placeholder={t("Table code", "টেবিল কোড")}
+                placeholderTextColor={palette.textFaint}
+                selectionColor={palette.gold300}
                 value={searchQuery}
-                onChangeText={setSearchQuery}
+                onChangeText={(t) => setSearchQuery(t.toUpperCase())}
                 autoCapitalize="characters"
+                autoCorrect={false}
                 maxLength={6}
                 onSubmitEditing={handleSearch}
-                returnKeyType="search"
+                returnKeyType="go"
               />
-              {searching ? (
-                <ActivityIndicator size="small" color={colors.light.gold} />
-              ) : searchQuery.length > 0 ? (
-                <Pressable onPress={handleSearch} style={styles.heroSearchGo}>
-                  <Ionicons name="arrow-forward" size={16} color={colors.light.background} />
-                </Pressable>
-              ) : null}
             </View>
+            <RoyalButton
+              label={t("Join", "বসো")}
+              variant="glass"
+              onPress={handleSearch}
+              disabled={!searchQuery.trim()}
+              loading={searching}
+              style={{ width: 92 }}
+              height={46}
+            />
           </View>
-        </LinearGradient>
-      </View>
+        </View>
+      </Rise>
 
-      {/* Active game banner — shown when user has an unfinished game */}
-      {activeGame && (
-        <Pressable
-          onPress={() => router.push(`/(home)/game/${activeGame.room.id}` as any)}
-          style={({ pressed }) => [styles.activeGameBanner, pressed && { opacity: 0.88 }]}
-        >
-          <View style={styles.activeGameBannerLeft}>
-            <View style={styles.activeGameLiveDot} />
-            <View>
-              <Text style={styles.activeGameBannerTitle}>Game in Progress</Text>
-              <Text style={styles.activeGameBannerSub}>
-                {activeGame.room.name} · Round {activeGame.room.current_round} of {activeGame.room.total_rounds}
-              </Text>
+      {/* Resume an unfinished game */}
+      {!tutorialDone && !activeGame && (
+        <Rise delay={100}>
+          <GlassPanel radius={radius.xl} style={styles.tutorial} borderColor={palette.gold500}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+              <RText style={{ fontSize: 28 }}>🎓</RText>
+              <View style={{ flex: 1 }}>
+                <RText variant="heading" style={{ fontSize: 18 }}>
+                  {t("New to Trick Master?", "Trick Master-এ নতুন?")}
+                </RText>
+                <RText variant="bodySmall" color={palette.textMuted}>
+                  {t("Learn in a short guided game against two bots.", "দুটো বটের সাথে ছোট একটা শেখার খেলায় শিখে নাও।")}
+                </RText>
+              </View>
             </View>
-          </View>
-          <View style={styles.activeGameResumeBtn}>
-            <Text style={styles.activeGameResumeTxt}>Resume</Text>
-            <Ionicons name="arrow-forward" size={14} color={colors.light.background} />
-          </View>
-        </Pressable>
+            <View style={{ flexDirection: "row", gap: space.sm }}>
+              <RoyalButton label={t("Not now", "এখন না")} variant="ghost" onPress={() => setTutorialDone(true)} height={42} style={{ flex: 1 }} />
+              <RoyalButton label={t("Teach me", "শিখিয়ে দাও")} onPress={startTutorial} loading={startingTutorial} height={42} style={{ flex: 1.4 }} />
+            </View>
+          </GlassPanel>
+        </Rise>
       )}
 
-      {/* Section title */}
-      <View style={styles.sectionHeader}>
-        <View style={styles.sectionTitleRow}>
-          <Ionicons name="game-controller" size={16} color={colors.light.gold} />
-          <Text style={styles.sectionTitle}>Open Tables</Text>
-        </View>
-        <Text style={styles.roomCount}>{rooms.length} {rooms.length === 1 ? "room" : "rooms"}</Text>
-      </View>
+      {activeGame && (
+        <Rise delay={160}>
+          <Pressable
+            onPress={() => router.push(`/(home)/game/${activeGame.room.id}` as any)}
+            style={({ pressed }) => [styles.resume, pressed && { transform: [{ scale: 0.98 }] }]}
+            accessibilityLabel={`Resume ${activeGame.room.name}`}
+          >
+            <LiveDot />
+            <View style={{ flex: 1 }}>
+              <Caps color={palette.rubySoft}>{t("Game in progress", "খেলা চলছে")}</Caps>
+              <RText variant="label" numberOfLines={1}>
+                {activeGame.room.name} · {t(`Round ${activeGame.room.current_round} of ${activeGame.room.total_rounds}`, `রাউন্ড ${activeGame.room.current_round} / ${activeGame.room.total_rounds}`)}
+              </RText>
+            </View>
+            <View style={styles.resumeBtn}>
+              <RText variant="button" color={palette.rubyMist} style={{ fontSize: 11 }}>
+                {t("Resume", "ফিরে যাও")}
+              </RText>
+              <Ionicons name="arrow-forward" size={14} color={palette.rubyMist} />
+            </View>
+          </Pressable>
+        </Rise>
+      )}
 
+      <Rise delay={200} style={styles.sectionHeader}>
+        <Divider label={t("Open tables", "খোলা টেবিল")} />
+        <RText variant="bodySmall" color={palette.textMuted} align="center">
+          {t(`${rooms.length} ${rooms.length === 1 ? "table is" : "tables are"} waiting for players`, `${rooms.length}টি টেবিল খেলোয়াড়ের অপেক্ষায়`)}
+        </RText>
+      </Rise>
+    </View>
+  );
+
+  return (
+    <RoyalBackground>
       <FlatList
         data={rooms}
         keyExtractor={(item) => item.id}
         renderItem={renderRoom}
-        contentContainerStyle={styles.list}
+        ListHeaderComponent={header}
+        ListHeaderComponentStyle={{ marginBottom: space.md }}
+        contentContainerStyle={[styles.list, { paddingTop: insets.top + space.md, paddingBottom: insets.bottom + 32 }]}
+        ItemSeparatorComponent={() => <View style={{ height: space.md }} />}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => { setRefreshing(true); fetchRooms(); }}
-            tintColor={colors.light.gold}
+            onRefresh={() => {
+              setRefreshing(true);
+              fetchRooms();
+              fetchActiveGame();
+            }}
+            tintColor={palette.gold300}
+            colors={[palette.gold400]}
+            progressBackgroundColor={palette.wine800}
           />
         }
-        scrollEnabled={!!rooms.length}
         ListEmptyComponent={
           loading || !isSocketReady ? (
             <View style={styles.empty}>
-              <ActivityIndicator color={colors.light.gold} size="large" />
+              <ActivityIndicator color={palette.gold300} size="large" />
             </View>
           ) : fetchError ? (
-            <View style={styles.empty}>
-              <Ionicons name="warning-outline" size={48} color={colors.light.destructive} />
-              <Text style={styles.emptyTitle}>Connection Error</Text>
-              <Text style={[styles.emptyText, { color: colors.light.destructive }]}>{fetchError}</Text>
-              <Text style={styles.emptyText}>Pull down to retry. Is the server running?</Text>
-            </View>
+            <Rise style={styles.empty}>
+              <Medallion size={78} icon="cloud-offline-outline" spin={false} />
+              <RText variant="heading">{t("Can't reach the table", "টেবিলে পৌঁছানো যাচ্ছে না")}</RText>
+              <RText variant="bodySmall" color={colors.danger} align="center">
+                {fetchError}
+              </RText>
+              <RText variant="bodySmall" color={palette.textMuted} align="center">
+                {t("Pull down to try again.", "আবার চেষ্টা করতে নিচে টানো।")}
+              </RText>
+            </Rise>
           ) : (
-            <View style={styles.empty}>
-              <View style={styles.emptyIconCircle}>
-                <Ionicons name="game-controller-outline" size={40} color={colors.light.mutedForeground} />
-              </View>
-              <Text style={styles.emptyTitle}>No open rooms</Text>
-              <Text style={styles.emptyText}>Create a new room to get started</Text>
-            </View>
+            <Rise style={styles.empty} delay={260}>
+              <Medallion size={78} icon="sparkles-outline" />
+              <RText variant="heading">{t("No open tables yet", "এখনো কোনো খোলা টেবিল নেই")}</RText>
+              <RText variant="bodySmall" color={palette.textMuted} align="center">
+                {t("Create one and share its code with your friends.", "একটা খুলে বন্ধুদের কোড পাঠাও।")}
+              </RText>
+            </Rise>
           )
         }
       />
 
-      <Modal visible={showCreateModal} transparent animationType="slide">
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={{ flex: 1 }}
-        >
-          <View style={styles.modalOverlay}>
-            <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 20, maxHeight: "90%" }]}>
-              <View style={styles.modalHandle} />
-              <Text style={styles.modalTitle}>New Room</Text>
-              
-              <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-                <Text style={styles.modalLabel}>Room Name</Text>
-                <TextInput
-                  style={styles.modalInput}
-                  value={roomName}
-                  onChangeText={setRoomName}
-                  placeholder="e.g. Friday Night Game"
-                  placeholderTextColor={colors.light.mutedForeground}
-                  autoFocus
-                />
-                <View style={styles.switchRow}>
-                  <View style={styles.switchLabelRow}>
-                    <Ionicons name="lock-closed" size={16} color={colors.light.mutedForeground} />
-                    <Text style={styles.modalLabel}>Private Room</Text>
-                  </View>
-                  <Pressable style={[styles.switch, isPrivate && styles.switchOn]} onPress={() => setIsPrivate(!isPrivate)}>
-                    <View style={[styles.switchThumb, isPrivate && styles.switchThumbOn]} />
-                  </Pressable>
-                </View>
-                {isPrivate && (
-                  <TextInput
-                    style={styles.modalInput}
-                    value={createPassword}
-                    onChangeText={setCreatePassword}
-                    placeholder="Room Password"
-                    placeholderTextColor={colors.light.mutedForeground}
-                    secureTextEntry
-                  />
-                )}
-                <Text style={styles.modalLabel}>Cards per Player</Text>
-                <View style={styles.stepper}>
-                  <Pressable onPress={() => setCardsPerPlayer(Math.max(10, cardsPerPlayer - 1))} style={styles.stepBtn}>
-                    <Ionicons name="remove" size={20} color={colors.light.foreground} />
-                  </Pressable>
-                  <View style={styles.stepValueBg}>
-                    <Text style={styles.stepValue}>{cardsPerPlayer}</Text>
-                  </View>
-                  <Pressable onPress={() => setCardsPerPlayer(Math.min(15, cardsPerPlayer + 1))} style={styles.stepBtn}>
-                    <Ionicons name="add" size={20} color={colors.light.foreground} />
-                  </Pressable>
-                </View>
-                <Text style={styles.modalLabel}>Total Rounds</Text>
-                <TextInput
-                  style={styles.modalInput}
-                  value={totalRounds.toString()}
-                  onChangeText={(v) => setTotalRounds(Number(v))}
-                  keyboardType="number-pad"
-                />
-                <View style={styles.hintRow}>
-                  <Ionicons name="people" size={14} color={colors.light.mutedForeground} />
-                  <Text style={styles.modalHint}>Requires 3-10 players to start</Text>
-                </View>
-              </ScrollView>
-              
-              <View style={styles.modalButtons}>
-                <Pressable onPress={() => setShowCreateModal(false)} style={styles.modalCancelBtn}>
-                  <Text style={styles.modalCancelText}>Cancel</Text>
-                </Pressable>
-                <Pressable
-                  onPress={createRoom}
-                  disabled={!roomName.trim() || creating}
-                  style={[styles.modalCreateBtn, (!roomName.trim() || creating) && styles.buttonDisabled]}
-                >
-                  {creating ? (
-                    <ActivityIndicator color={colors.light.background} size="small" />
-                  ) : (
-                    <Text style={styles.modalCreateText}>Create Room</Text>
-                  )}
-                </Pressable>
-              </View>
+      <Sheet
+        visible={showPractice}
+        onClose={() => setShowPractice(false)}
+        eyebrow={t("Practice", "অনুশীলন")}
+        title={t("Play the bots", "বটের সাথে খেলো")}
+        footer={
+          <>
+            <RoyalButton label={t("Cancel", "বাতিল")} variant="ghost" onPress={() => setShowPractice(false)} style={{ flex: 1 }} />
+            <RoyalButton label={t("Deal me in", "শুরু করো")} onPress={startPractice} loading={startingPractice} style={{ flex: 1.4 }} />
+          </>
+        }
+      >
+        <View style={{ gap: space.lg }}>
+          <RText variant="bodySmall" color={palette.textSoft}>
+            {t(
+              "Learn the game or warm up. The bots play fast, take challenges and sometimes throw one at you.",
+              "খেলা শেখো বা হাত গরম করো। বটরা দ্রুত খেলে, চ্যালেঞ্জ নেয়, মাঝে মাঝে তোমাকেও দেয়।",
+            )}
+          </RText>
+          <View style={styles.stepperRow}>
+            <View style={{ flex: 1, gap: 7 }}>
+              <Caps>{t("Bots", "বট")}</Caps>
+              <Stepper value={practiceBots} onChange={setPracticeBots} min={1} max={5} />
+            </View>
+            <View style={{ flex: 1, gap: 7 }}>
+              <Caps>{t("Rounds", "রাউন্ড")}</Caps>
+              <Stepper value={practiceRounds} onChange={setPracticeRounds} min={1} max={10} />
             </View>
           </View>
-        </KeyboardAvoidingView>
-      </Modal>
+          <View style={styles.settingRow}>
+            <RText variant="label" style={{ flex: 1 }}>{t("Roast mode 🩴", "রোস্ট মোড 🩴")}</RText>
+            <Toggle value={practiceRoast} onChange={setPracticeRoast} />
+          </View>
+          <View style={styles.settingRow}>
+            <RText variant="label" style={{ flex: 1 }}>{t("Challenges ⚔️", "চ্যালেঞ্জ ⚔️")}</RText>
+            <Toggle value={practiceChallenges} onChange={setPracticeChallenges} />
+          </View>
+        </View>
+      </Sheet>
 
-      <Modal visible={showPasswordModal} transparent animationType="fade">
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={{ flex: 1 }}
-        >
-          <View style={[styles.modalOverlay, { justifyContent: "center" }]}>
-            <View style={styles.passwordModalSheet}>
-              <View style={styles.passwordIconCircle}>
-                <Ionicons name="lock-closed" size={24} color={colors.light.gold} />
-              </View>
-              <Text style={styles.modalTitle}>Enter Password</Text>
-              <TextInput
-                style={styles.modalInput}
-                value={joinPassword}
-                onChangeText={setJoinPassword}
-                placeholder="Password"
-                placeholderTextColor={colors.light.mutedForeground}
-                secureTextEntry
-                autoFocus
-              />
-              <View style={styles.modalButtons}>
-                <Pressable onPress={() => setShowPasswordModal(false)} style={styles.modalCancelBtn}>
-                  <Text style={styles.modalCancelText}>Cancel</Text>
-                </Pressable>
-                <Pressable onPress={submitJoinPassword} style={styles.modalCreateBtn}>
-                  <Text style={styles.modalCreateText}>Join</Text>
-                </Pressable>
-              </View>
+      <Sheet
+        visible={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        eyebrow={t("New table", "নতুন টেবিল")}
+        title={t("Set the table", "টেবিল সাজাও")}
+        footer={
+          <>
+            <RoyalButton label={t("Cancel", "বাতিল")} variant="ghost" onPress={() => setShowCreateModal(false)} style={{ flex: 1 }} />
+            <RoyalButton
+              label={t("Create", "খোলো")}
+              onPress={createRoom}
+              disabled={!roomName.trim()}
+              loading={creating}
+              style={{ flex: 1.4 }}
+            />
+          </>
+        }
+      >
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: space.lg }}>
+          <Field
+            label={t("Table name", "টেবিলের নাম")}
+            icon="ribbon-outline"
+            value={roomName}
+            onChangeText={setRoomName}
+            placeholder={t("Friday night at Rafi's", "রাফির বাসায় শুক্রবার রাত")}
+            maxLength={40}
+            autoFocus
+          />
+          <View style={styles.settingRow}>
+            <View style={{ flex: 1 }}>
+              <RText variant="label">{t("Private table", "প্রাইভেট টেবিল")}</RText>
+              <RText variant="bodySmall" color={palette.textMuted}>
+                {t("Players need a password to join", "বসতে পাসওয়ার্ড লাগবে")}
+              </RText>
+            </View>
+            <Toggle value={isPrivate} onChange={setIsPrivate} />
+          </View>
+          {isPrivate && (
+            <Field
+              icon="lock-closed-outline"
+              password
+              value={createPassword}
+              onChangeText={setCreatePassword}
+              placeholder={t("Table password", "টেবিলের পাসওয়ার্ড")}
+            />
+          )}
+          <View style={styles.settingRow}>
+            <View style={{ flex: 1 }}>
+              <RText variant="label">{t("Roast mode 🩴", "রোস্ট মোড 🩴")}</RText>
+              <RText variant="bodySmall" color={palette.textMuted}>
+                {t("Slap, chappal and nickname whoever misses their bid. Best with friends.", "যে ডাক মেলাতে পারবে না, তাকে থাপ্পড়, চপ্পল আর নতুন নাম। বন্ধুদের সাথে সেরা।")}
+              </RText>
+            </View>
+            <Toggle value={roastMode} onChange={setRoastChoice} />
+          </View>
+          <View style={styles.settingRow}>
+            <View style={{ flex: 1 }}>
+              <RText variant="label">{t("Challenges ⚔️", "চ্যালেঞ্জ ⚔️")}</RText>
+              <RText variant="bodySmall" color={palette.textMuted}>
+                {t("After the bids, challenge someone you think will miss. They get double if they make it.", "ডাকের পর, যে পারবে না মনে হয় তাকে চ্যালেঞ্জ দাও। পারলে সে দ্বিগুণ পাবে।")}
+              </RText>
+            </View>
+            <Toggle value={challengeMode} onChange={setChallengeMode} />
+          </View>
+          <View style={styles.stepperRow}>
+            <View style={{ flex: 1, gap: 7 }}>
+              <Caps>{t("Cards each", "জনপ্রতি তাস")}</Caps>
+              <Stepper value={cardsPerPlayer} onChange={setCardsPerPlayer} min={10} max={15} />
+            </View>
+            <View style={{ flex: 1, gap: 7 }}>
+              <Caps>{t("Rounds", "রাউন্ড")}</Caps>
+              <Stepper value={totalRounds} onChange={setTotalRounds} min={1} max={20} />
             </View>
           </View>
-        </KeyboardAvoidingView>
-      </Modal>
+          <View style={styles.hint}>
+            <Ionicons name="people-outline" size={14} color={palette.textMuted} />
+            <RText variant="bodySmall" color={palette.textMuted}>
+              {t("2 to 10 players can sit at a table.", "একটা টেবিলে ২ থেকে ১০ জন বসতে পারে।")}
+            </RText>
+          </View>
+        </ScrollView>
+      </Sheet>
+
+      <Dialog
+        visible={showPasswordModal}
+        onClose={() => setShowPasswordModal(false)}
+        icon="lock-closed-outline"
+        title={t("Private table", "প্রাইভেট টেবিল")}
+        message={selectedRoom ? t(`Enter the password for ${selectedRoom.name}.`, `${selectedRoom.name}-এর পাসওয়ার্ড দাও।`) : undefined}
+        footer={
+          <>
+            <RoyalButton label={t("Cancel", "বাতিল")} variant="ghost" onPress={() => setShowPasswordModal(false)} style={{ flex: 1 }} />
+            <RoyalButton label={t("Join", "বসো")} onPress={submitJoinPassword} disabled={!joinPassword} style={{ flex: 1 }} />
+          </>
+        }
+      >
+        <Field
+          icon="key-outline"
+          password
+          value={joinPassword}
+          onChangeText={setJoinPassword}
+          placeholder={t("Password", "পাসওয়ার্ড")}
+          autoFocus
+          onSubmitEditing={submitJoinPassword}
+        />
+      </Dialog>
+    </RoyalBackground>
+  );
+}
+
+/** One open table in the lobby list. */
+function RoomCard({ room, onPress }: { room: Room; onPress: () => void }) {
+  const t = useT();
+  const locked = room.is_private ?? !!room.password;
+  const seated = room.room_players?.length;
+  return (
+    <Pressable
+      onPress={() => {
+        Haptics.selectionAsync().catch(() => {});
+        onPress();
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={`${locked ? "Private table" : "Table"} ${room.name}`}
+      style={({ pressed }) => [{ transform: [{ scale: pressed ? 0.98 : 1 }] }]}
+    >
+      <GlassPanel radius={radius.xl} style={styles.room}>
+        <View style={[styles.roomEmblem, locked && { borderColor: palette.rubySoft }]}>
+          <Ionicons name={locked ? "lock-closed" : "diamond-outline"} size={18} color={locked ? palette.rubySoft : palette.gold300} />
+        </View>
+        <View style={{ flex: 1, gap: 6 }}>
+          <RText variant="heading" style={{ fontSize: 20 }} numberOfLines={1}>
+            {room.name}
+          </RText>
+          <View style={styles.roomMeta}>
+            {room.short_id && (
+              <Chip tone="gold" style={styles.metaChip}>
+                <RText variant="label" color={palette.gold300} style={{ fontSize: 11, letterSpacing: 1 }}>
+                  {room.short_id}
+                </RText>
+              </Chip>
+            )}
+            <Meta icon="layers-outline" text={t(`${room.cards_per_player} cards`, `${room.cards_per_player} তাস`)} />
+            <Meta icon="repeat-outline" text={t(`${room.total_rounds} ${room.total_rounds === 1 ? "round" : "rounds"}`, `${room.total_rounds} রাউন্ড`)} />
+            {seated !== undefined && <Meta icon="people-outline" text={`${seated}/10`} />}
+          </View>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={palette.gold400} />
+      </GlassPanel>
+    </Pressable>
+  );
+}
+
+function Meta({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text: string }) {
+  return (
+    <View style={styles.meta}>
+      <Ionicons name={icon} size={12} color={palette.textMuted} />
+      <RText variant="bodySmall" color={palette.textMuted} style={{ fontSize: 11 }}>
+        {text}
+      </RText>
+    </View>
+  );
+}
+
+/** Pulsing red dot for a live game. */
+function LiveDot() {
+  const reduced = useReducedMotion();
+  const p = useSharedValue(0);
+  useEffect(() => {
+    if (reduced) return;
+    p.value = withRepeat(withTiming(1, { duration: 1400 }), -1, false);
+  }, [reduced, p]);
+  const ring = useAnimatedStyle(() => ({ opacity: 0.6 * (1 - p.value), transform: [{ scale: 1 + p.value * 1.6 }] }));
+  return (
+    <View style={styles.liveWrap}>
+      <Animated.View style={[styles.liveRing, ring]} />
+      <View style={styles.liveDot} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.light.background },
-
-  // Header
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, paddingVertical: 14 },
-  userInfoRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  avatarBtn: { width: 44, height: 44, borderRadius: 22, overflow: "hidden" },
-  avatarGradient: { flex: 1, alignItems: "center", justifyContent: "center" },
-  avatarText: { fontSize: 18, fontWeight: "700", color: colors.light.background, fontFamily: "Inter_700Bold" },
-  greeting: { fontSize: 12, color: colors.light.mutedForeground, fontFamily: "Inter_400Regular" },
-  username: { fontSize: 20, fontWeight: "700", color: colors.light.foreground, fontFamily: "Inter_700Bold" },
-  headerBtn: { padding: 10, borderRadius: 14, backgroundColor: colors.light.card, borderWidth: 1, borderColor: colors.light.border },
-
-  // Hero Banner
-  heroBanner: { marginHorizontal: 20, marginBottom: 16, borderRadius: 20, overflow: "hidden" },
-  heroBannerGradient: { padding: 20, borderRadius: 20, borderWidth: 1, borderColor: colors.light.border, position: "relative", overflow: "hidden" },
-  heroSuitWatermark: { position: "absolute", top: -8, right: 12, fontSize: 48, color: colors.light.foreground, opacity: 0.04, fontWeight: "700", letterSpacing: 8 },
-  heroContent: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 },
-  heroTextCol: { flex: 1, gap: 4 },
-  heroTitle: { fontSize: 19, fontWeight: "700", color: colors.light.foreground, fontFamily: "Inter_700Bold" },
-  heroSubtitle: { fontSize: 13, color: colors.light.mutedForeground, fontFamily: "Inter_400Regular" },
-  heroCreateBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.light.gold, borderRadius: 14, paddingHorizontal: 18, paddingVertical: 12 },
-  heroCreateBtnText: { fontSize: 14, fontWeight: "700", color: colors.light.background, fontFamily: "Inter_700Bold" },
-  heroSearchRow: { marginTop: 2 },
-  heroSearchPill: { flexDirection: "row", alignItems: "center", backgroundColor: colors.light.input, borderRadius: 12, borderWidth: 1, borderColor: colors.light.border, paddingHorizontal: 12, gap: 8 },
-  heroSearchInput: { flex: 1, paddingVertical: 10, fontSize: 15, color: colors.light.foreground, fontFamily: "Inter_400Regular", letterSpacing: 2 },
-  heroSearchGo: { width: 28, height: 28, borderRadius: 8, backgroundColor: colors.light.gold, alignItems: "center", justifyContent: "center" },
-
-  // Section Header
-  sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, paddingBottom: 10 },
-  sectionTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  sectionTitle: { fontSize: 16, fontWeight: "700", color: colors.light.foreground, fontFamily: "Inter_700Bold" },
-  roomCount: { fontSize: 12, color: colors.light.mutedForeground, fontFamily: "Inter_400Regular" },
-
-  // Room Cards
-  list: { paddingHorizontal: 20, paddingBottom: 40, gap: 12 },
-  roomCard: { borderRadius: 18, overflow: "hidden" },
-  roomCardPressed: { opacity: 0.85, transform: [{ scale: 0.97 }] },
-  roomCardGradient: { borderRadius: 18, borderWidth: 1, borderColor: colors.light.border, padding: 16, position: "relative", overflow: "hidden" },
-  roomAccentLine: { position: "absolute", top: 0, left: 0, right: 0, height: 3, borderTopLeftRadius: 18, borderTopRightRadius: 18 },
-  roomSuitDecor: { position: "absolute", bottom: -4, right: 10, fontSize: 52, opacity: 0.06, fontWeight: "700" },
-  roomCardBody: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  roomCardLeft: { flexDirection: "row", alignItems: "center", gap: 12, flex: 1 },
-  roomIconBg: { width: 46, height: 46, borderRadius: 13, alignItems: "center", justifyContent: "center", borderWidth: 1 },
-  roomCardInfo: { flex: 1, gap: 6 },
-  roomName: { fontSize: 15, fontWeight: "700", color: colors.light.foreground, fontFamily: "Inter_700Bold" },
-  roomChipsRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
-  roomChip: { backgroundColor: colors.light.muted, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, borderWidth: 1, borderColor: colors.light.border },
-  roomChipText: { fontSize: 10, fontWeight: "700", color: colors.light.mutedForeground, fontFamily: "Inter_700Bold", letterSpacing: 0.5 },
-  joinPill: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, borderWidth: 1 },
-  joinPillText: { fontSize: 12, fontWeight: "600", fontFamily: "Inter_600SemiBold" },
-
-  // Empty State
-  empty: { alignItems: "center", justifyContent: "center", paddingTop: 60, gap: 14 },
-  emptyIconCircle: { width: 80, height: 80, borderRadius: 40, backgroundColor: colors.light.card, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.light.border },
-  emptyTitle: { fontSize: 18, fontWeight: "600", color: colors.light.foreground, fontFamily: "Inter_600SemiBold" },
-  emptyText: { fontSize: 14, color: colors.light.mutedForeground, fontFamily: "Inter_400Regular", textAlign: "center", paddingHorizontal: 40 },
-
-  // Modals
-  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "flex-end" },
-  modalSheet: { backgroundColor: colors.light.card, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 24, borderWidth: 1, borderBottomWidth: 0, borderColor: colors.light.border },
-  modalHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.light.border, alignSelf: "center", marginBottom: 20 },
-  modalTitle: { fontSize: 22, fontWeight: "700", color: colors.light.foreground, fontFamily: "Inter_700Bold", marginBottom: 20, textAlign: "center" },
-  modalLabel: { fontSize: 14, fontWeight: "600", color: colors.light.foreground, fontFamily: "Inter_600SemiBold", marginBottom: 8 },
-  modalInput: { backgroundColor: colors.light.input, borderWidth: 1, borderColor: colors.light.border, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 14, fontSize: 16, color: colors.light.foreground, fontFamily: "Inter_400Regular", marginBottom: 20 },
-  stepper: { flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 20 },
-  stepBtn: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.light.muted, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.light.border },
-  stepValueBg: { backgroundColor: colors.light.goldGlow, paddingHorizontal: 20, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: colors.light.gold },
-  stepValue: { fontSize: 22, fontWeight: "700", color: colors.light.gold, fontFamily: "Inter_700Bold", textAlign: "center" },
-  hintRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 20 },
-  modalHint: { fontSize: 12, color: colors.light.mutedForeground, fontFamily: "Inter_400Regular", fontStyle: "italic" },
-  modalButtons: { flexDirection: "row", gap: 12 },
-  modalCancelBtn: { flex: 1, borderRadius: 12, paddingVertical: 14, alignItems: "center", backgroundColor: colors.light.muted, borderWidth: 1, borderColor: colors.light.border },
-  modalCancelText: { fontSize: 16, fontWeight: "600", color: colors.light.mutedForeground, fontFamily: "Inter_600SemiBold" },
-  modalCreateBtn: { flex: 2, borderRadius: 12, paddingVertical: 14, alignItems: "center", backgroundColor: colors.light.gold },
-  modalCreateText: { fontSize: 16, fontWeight: "700", color: colors.light.background, fontFamily: "Inter_700Bold" },
-  buttonDisabled: { opacity: 0.4 },
-  switchRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 16 },
-  switchLabelRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  switch: { width: 48, height: 26, borderRadius: 13, backgroundColor: colors.light.muted, justifyContent: "center", paddingHorizontal: 3, borderWidth: 1, borderColor: colors.light.border },
-  switchOn: { backgroundColor: colors.light.gold, borderColor: colors.light.gold },
-  switchThumb: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.light.foreground },
-  switchThumbOn: { transform: [{ translateX: 22 }], backgroundColor: colors.light.background },
-  passwordModalSheet: { backgroundColor: colors.light.card, borderRadius: 24, padding: 28, width: "85%", alignSelf: "center", borderWidth: 1, borderColor: colors.light.border },
-  passwordIconCircle: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.light.goldGlow, alignItems: "center", justifyContent: "center", alignSelf: "center", marginBottom: 16 },
-
-  // Active game resume banner
-  activeGameBanner: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginHorizontal: 16, marginBottom: 10, padding: 14, borderRadius: 16, backgroundColor: "rgba(212,175,55,0.12)", borderWidth: 1.5, borderColor: colors.light.gold },
-  activeGameBannerLeft: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1 },
-  activeGameLiveDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: "#22C55E" },
-  activeGameBannerTitle: { fontSize: 14, fontWeight: "700", color: colors.light.gold, fontFamily: "Inter_700Bold" },
-  activeGameBannerSub: { fontSize: 12, color: colors.light.mutedForeground, fontFamily: "Inter_400Regular", marginTop: 2 },
-  activeGameResumeBtn: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.light.gold, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10 },
-  activeGameResumeTxt: { fontSize: 13, fontWeight: "700", color: colors.light.background, fontFamily: "Inter_700Bold" },
+  tutorial: { padding: space.md, gap: space.md },
+  list: { paddingHorizontal: space.xl },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  userRow: { flexDirection: "row", alignItems: "center", gap: space.md, flexShrink: 1 },
+  headerActions: { flexDirection: "row", gap: space.sm },
+  hero: {
+    borderRadius: 26,
+    overflow: "hidden",
+    padding: space.xl,
+    gap: space.lg,
+    borderWidth: 1,
+    borderColor: colors.hairlineStrong,
+    ...shadow.deep,
+  },
+  heroArch: { position: "absolute", right: -18, top: -6, opacity: 0.55 },
+  heroBody: { gap: 4 },
+  codeRow: { flexDirection: "row", gap: space.sm, alignItems: "center" },
+  codeField: {
+    flex: 1,
+    height: 46,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 14,
+    borderRadius: radius.lg,
+    backgroundColor: "rgba(10,2,6,0.45)",
+    borderWidth: 1,
+    borderColor: colors.hairline,
+  },
+  codeInput: {
+    flex: 1,
+    color: colors.text,
+    fontFamily: fonts.bodyBold,
+    fontSize: 15,
+    letterSpacing: 3,
+    paddingVertical: 0,
+  },
+  resume: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.md,
+    padding: space.lg,
+    borderRadius: radius.xl,
+    backgroundColor: "rgba(142,27,54,0.28)",
+    borderWidth: 1,
+    borderColor: "rgba(255,107,134,0.35)",
+  },
+  resumeBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radius.pill,
+    backgroundColor: palette.ruby,
+  },
+  liveWrap: { width: 14, height: 14, alignItems: "center", justifyContent: "center" },
+  liveRing: { position: "absolute", width: 14, height: 14, borderRadius: 7, backgroundColor: palette.rubyText },
+  liveDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: palette.rubyText },
+  sectionHeader: { gap: 6 },
+  room: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.lg },
+  roomEmblem: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: palette.gold400,
+    backgroundColor: "rgba(0,0,0,0.25)",
+    transform: [{ rotate: "45deg" }],
+  },
+  roomMeta: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 10 },
+  metaChip: { alignSelf: "flex-start" },
+  meta: { flexDirection: "row", alignItems: "center", gap: 4 },
+  empty: { alignItems: "center", gap: space.sm, paddingVertical: 48, paddingHorizontal: space.xl },
+  settingRow: { flexDirection: "row", alignItems: "center", gap: space.md },
+  stepperRow: { flexDirection: "row", gap: space.md },
+  hint: { flexDirection: "row", alignItems: "center", gap: 6 },
 });

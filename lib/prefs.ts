@@ -1,0 +1,62 @@
+// Small persisted app preferences (device-local). Each preference is a tiny
+// store; usePref subscribes a component so every screen updates together.
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useSyncExternalStore } from "react";
+
+export interface Pref<T> {
+  get: () => T;
+  set: (v: T) => void;
+  subscribe: (l: () => void) => () => void;
+}
+
+function createPref<T>(key: string, initial: T): Pref<T> {
+  let value = initial;
+  const listeners = new Set<() => void>();
+  const emit = () => listeners.forEach((l) => l());
+
+  AsyncStorage.getItem(key)
+    .then((raw) => {
+      if (raw === null) return;
+      value = JSON.parse(raw) as T;
+      emit();
+    })
+    .catch(() => {});
+
+  return {
+    get: () => value,
+    set: (v: T) => {
+      value = v;
+      emit();
+      AsyncStorage.setItem(key, JSON.stringify(v)).catch(() => {});
+    },
+    subscribe: (l) => {
+      listeners.add(l);
+      return () => {
+        listeners.delete(l);
+      };
+    },
+  };
+}
+
+/** Read and change a preference from a component. */
+export function usePref<T>(pref: Pref<T>): [T, (v: T) => void] {
+  const v = useSyncExternalStore(pref.subscribe, pref.get, pref.get);
+  return [v, pref.set];
+}
+
+/** Calmer animations: no sheens, sweeps, flips or bursts. */
+export const reduceMotionPref = createPref<boolean>("pref.reduceMotion", false);
+/** Sound effects (Phase 3). Separate from the voice announcer. */
+export const soundEffectsPref = createPref<boolean>("pref.soundEffects", true);
+/** Announcer voice muted. */
+export const voiceMutedPref = createPref<boolean>("pref.voiceMuted", false);
+/** App language: English or Bangla. */
+export const languagePref = createPref<"en" | "bn">("pref.language", "en");
+/** Show "safe / bold" bid suggestions from your hand while bidding. */
+export const bidHintsPref = createPref<boolean>("pref.bidHints", true);
+/** Soft tabla and sitar loop in the background. Off by default. */
+/** Speak a line with the phone's own voice when there is no recording for it. */
+export const phoneVoicePref = createPref<boolean>("pref.phoneVoice", true);
+/** Finished (or skipped) the guided first game. */
+export const tutorialDonePref = createPref<boolean>("pref.tutorialDone", false);
+export const musicPref = createPref<boolean>("pref.music", false);
