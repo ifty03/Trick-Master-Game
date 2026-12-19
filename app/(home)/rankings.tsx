@@ -1,7 +1,7 @@
 // Crown Rating: your rating and tier, the road to the next tier, recent changes,
 // and where you stand among your friends.
-import React, { useCallback, useState } from "react";
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import React, { useCallback, useEffect, useState } from "react";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -9,7 +9,24 @@ import { Avatar, Caps, GlassPanel, GoldText, Medallion, RoyalBackground, RoyalBu
 import { TierBadge } from "@/components/TierBadge";
 import { ApiError } from "@/lib/api";
 import { bnDigits, useLang, useT } from "@/lib/i18n";
-import { loadFriendsBoard, loadMyRating, signed, tierInfo, tierName, TIERS, toNextTier, type BoardRow, type MyRating } from "@/lib/ratings";
+import {
+  categoriesFor,
+  categoryHint,
+  categoryLabel,
+  loadBoard,
+  loadMyRating,
+  signed,
+  tierInfo,
+  tierName,
+  TIERS,
+  toNextTier,
+  type Board,
+  type BoardEntry,
+  type Category,
+  type MyRating,
+  type Scope,
+} from "@/lib/ratings";
+import type { T } from "@/lib/i18n";
 import { colors, fonts, palette, radius, space } from "@/theme/tokens";
 
 export default function RankingsScreen() {
@@ -18,16 +35,17 @@ export default function RankingsScreen() {
   const num = (n: number | string) => (lang === "bn" ? bnDigits(n) : String(n));
   const insets = useSafeAreaInsets();
   const [me, setMe] = useState<MyRating | null>(null);
-  const [board, setBoard] = useState<BoardRow[] | null>(null);
+  const [scope, setScope] = useState<Scope>("friends");
+  const [category, setCategory] = useState<Category>("crown");
+  const [board, setBoard] = useState<Board | null>(null);
+  const [boardLoading, setBoardLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     try {
       setError(null);
-      const [m, b] = await Promise.all([loadMyRating(), loadFriendsBoard()]);
-      setMe(m);
-      setBoard(b);
+      setMe(await loadMyRating());
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t("Couldn't load the rankings", "র‍্যাঙ্কিং আনা গেল না"));
     }
@@ -40,7 +58,26 @@ export default function RankingsScreen() {
   );
 
   const next = me ? toNextTier(me.rating) : null;
-  const friendsCount = (board?.length ?? 1) - 1;
+
+  // The board for the chosen tab and category (kept on screen while the next one loads).
+  const loadTheBoard = useCallback(async () => {
+    setBoardLoading(true);
+    try {
+      setBoard(await loadBoard(scope, category));
+    } catch {
+      setBoard(null);
+    } finally {
+      setBoardLoading(false);
+    }
+  }, [scope, category]);
+  useEffect(() => {
+    loadTheBoard();
+  }, [loadTheBoard]);
+
+  const pickScope = (s: Scope) => {
+    setScope(s);
+    if (!categoriesFor(s).includes(category)) setCategory("crown");
+  };
 
   return (
     <RoyalBackground>
@@ -53,7 +90,7 @@ export default function RankingsScreen() {
               refreshing={refreshing}
               onRefresh={async () => {
                 setRefreshing(true);
-                await load();
+                await Promise.all([load(), loadTheBoard()]);
                 setRefreshing(false);
               }}
               tintColor={palette.gold300}
@@ -132,41 +169,90 @@ export default function RankingsScreen() {
             </Rise>
           )}
 
-          {board && (
+          {me && (
             <Rise delay={180} style={{ gap: space.sm }}>
-              <Caps>{t("You and your friends", "তুমি ও তোমার বন্ধুরা")}</Caps>
-              {friendsCount === 0 ? (
+              <View style={styles.tabs} accessibilityRole="tablist">
+                {(
+                  [
+                    ["friends", t("Friends", "বন্ধুরা")],
+                    ["week", t("This week", "এই সপ্তাহ")],
+                    ["all", t("All players", "সবাই")],
+                  ] as const
+                ).map(([key, label]) => (
+                  <Pressable
+                    key={key}
+                    onPress={() => pickScope(key)}
+                    style={[styles.tab, scope === key && styles.tabOn]}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: scope === key }}
+                  >
+                    <RText variant="label" color={scope === key ? colors.textOnGold : palette.gold200}>
+                      {label}
+                    </RText>
+                  </Pressable>
+                ))}
+              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.catsRow} contentContainerStyle={styles.cats}>
+                {categoriesFor(scope).map((c) => (
+                  <Pressable
+                    key={c}
+                    onPress={() => setCategory(c)}
+                    style={[styles.cat, category === c && styles.catOn]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: category === c }}
+                  >
+                    <RText variant="bodySmall" color={category === c ? palette.gold100 : palette.textSoft}>
+                      {categoryLabel(c, t)}
+                    </RText>
+                  </Pressable>
+                ))}
+              </ScrollView>
+              <RText variant="bodySmall" color={palette.textMuted}>
+                {categoryHint(category, scope, board?.min_rounds, t)}
+              </RText>
+
+              {board?.hidden && scope !== "friends" && (
+                <GlassPanel radius={radius.lg} style={styles.notice}>
+                  <Ionicons name="eye-off-outline" size={16} color={palette.textMuted} />
+                  <RText variant="bodySmall" color={palette.textMuted} style={{ flex: 1 }}>
+                    {t("You're hidden from public boards. Turn it back on in Settings.", "তুমি পাবলিক তালিকা থেকে লুকানো। সেটিংসে আবার চালু করতে পারো।")}
+                  </RText>
+                </GlassPanel>
+              )}
+
+              {boardLoading && !board ? (
+                <ActivityIndicator color={palette.gold300} style={{ marginVertical: space.lg }} />
+              ) : board && scope === "friends" && !board.rows.some((r) => !r.me) && category === "crown" ? (
                 <GlassPanel radius={radius.lg} style={styles.invite}>
                   <RText variant="bodySmall" color={palette.textMuted} style={{ flex: 1 }}>
                     {t("Add friends to see how you stack up.", "বন্ধু যোগ করো, দেখো কে কোথায়।")}
                   </RText>
                   <RoyalButton label={t("Add friends", "বন্ধু যোগ করো")} height={34} sheen={false} onPress={() => router.push("/(home)/friends?tab=add" as never)} />
                 </GlassPanel>
+              ) : board && board.rows.length === 0 ? (
+                <RText variant="bodySmall" color={palette.textFaint} align="center" style={{ marginVertical: space.lg }}>
+                  {category === "chicken"
+                    ? t("No chickens yet. Everyone's brave. 🦁", "এখনো কেউ মুরগি হয়নি। সবাই সাহসী। 🦁")
+                    : scope === "week"
+                      ? t("Nobody yet this week. Play a game and take the top spot!", "এই সপ্তাহে এখনো কেউ নেই। একটা খেলো, প্রথম হও!")
+                      : t("Nobody here yet.", "এখানে এখনো কেউ নেই।")}
+                </RText>
               ) : (
-                board.map((r, i) => (
-                  <GlassPanel key={r.clerk_user_id} radius={radius.lg} borderColor={r.me ? palette.gold400 : undefined} style={styles.row}>
-                    <RText variant="number" color={palette.textMuted} style={styles.place}>
-                      {r.provisional ? "–" : num(i + 1)}
-                    </RText>
-                    <Avatar name={r.username} uri={r.avatar_url || null} size={38} />
-                    <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-                      <RText variant="label" numberOfLines={1}>
-                        {r.me ? t(`${r.username} (you)`, `${r.username} (তুমি)`) : r.username}
-                      </RText>
-                      <TierBadge tier={r.tier} size="sm" />
-                    </View>
-                    <View style={{ alignItems: "flex-end" }}>
-                      <RText variant="number" color={palette.gold200}>
-                        {num(r.rating)}
-                      </RText>
-                      {r.provisional && (
-                        <RText variant="bodySmall" style={{ fontSize: 10 }} color={palette.textFaint}>
-                          {t("provisional", "অস্থায়ী")}
+                board && (
+                  <View style={{ gap: space.sm, opacity: boardLoading ? 0.5 : 1 }}>
+                    {board.rows.map((r) => (
+                      <BoardRowView key={r.clerk_user_id} r={r} category={category} scope={scope} num={num} />
+                    ))}
+                    {board.me && (
+                      <>
+                        <RText variant="bodySmall" align="center" color={palette.textFaint}>
+                          ⋯
                         </RText>
-                      )}
-                    </View>
-                  </GlassPanel>
-                ))
+                        <BoardRowView r={board.me} category={category} scope={scope} num={num} />
+                      </>
+                    )}
+                  </View>
+                )
               )}
             </Rise>
           )}
@@ -206,6 +292,62 @@ export default function RankingsScreen() {
   );
 }
 
+/** One line of a leaderboard: place, player, and the number in the board's own terms. */
+function BoardRowView({ r, category, scope, num }: { r: BoardEntry; category: Category; scope: Scope; num: (n: number | string) => string }) {
+  const t = useT();
+  const medal = r.place === 1 ? "🥇" : r.place === 2 ? "🥈" : r.place === 3 ? "🥉" : null;
+  const { main, sub, color } = boardValue(r, category, scope, num, t);
+  return (
+    <GlassPanel radius={radius.lg} borderColor={r.me ? palette.gold400 : undefined} style={styles.row}>
+      <View style={styles.place}>
+        {medal && !(category === "crown" && r.provisional) ? (
+          <RText style={{ fontSize: 18 }}>{medal}</RText>
+        ) : (
+          <RText variant="number" color={palette.textMuted} style={{ fontFamily: fonts.bodyBold }}>
+            {category === "crown" && r.provisional ? "–" : num(r.place)}
+          </RText>
+        )}
+      </View>
+      <Avatar name={r.username} uri={r.avatar_url || null} size={38} />
+      <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+        <RText variant="label" numberOfLines={1}>
+          {r.me ? t(`${r.username} (you)`, `${r.username} (তুমি)`) : r.username}
+        </RText>
+        {r.tier ? <TierBadge tier={r.tier} size="sm" /> : null}
+      </View>
+      <View style={{ alignItems: "flex-end" }}>
+        <RText variant="number" color={color}>
+          {main}
+        </RText>
+        {sub ? (
+          <RText variant="bodySmall" style={{ fontSize: 10 }} color={palette.textFaint}>
+            {sub}
+          </RText>
+        ) : null}
+      </View>
+    </GlassPanel>
+  );
+}
+
+function boardValue(r: BoardEntry, category: Category, scope: Scope, num: (n: number | string) => string, t: T) {
+  const d = r.detail ?? 0;
+  switch (category) {
+    case "crown":
+      if (scope === "week") {
+        return { main: num(signed(r.value)), sub: t(`${d} ${d === 1 ? "game" : "games"}`, `${num(d)}টি খেলা`), color: r.value >= 0 ? colors.success : colors.danger };
+      }
+      return { main: num(r.value), sub: r.provisional ? t("provisional", "অস্থায়ী") : null, color: palette.gold200 };
+    case "bids":
+      return { main: num(`${r.value}%`), sub: t(`${d} rounds`, `${num(d)} রাউন্ড`), color: palette.gold200 };
+    case "streak":
+      return { main: num(r.value), sub: t("in a row", "টানা"), color: palette.gold200 };
+    case "duels":
+      return { main: num(r.value), sub: t(`won · ${d} lost`, `জয় · ${num(d)} হার`), color: palette.gold200 };
+    case "chicken":
+      return { main: `${num(r.value)} 🐔`, sub: null, color: palette.rubyText };
+  }
+}
+
 function Stat({ label, value, color }: { label: string; value: string; color?: string }) {
   return (
     <View style={styles.stat}>
@@ -218,6 +360,15 @@ function Stat({ label, value, color }: { label: string; value: string; color?: s
 }
 
 const styles = StyleSheet.create({
+  tabs: { flexDirection: "row", padding: 3, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.glassFill },
+  tab: { flex: 1, alignItems: "center", paddingVertical: 8, borderRadius: radius.pill },
+  tabOn: { backgroundColor: palette.gold300 },
+  // A horizontal ScrollView can be squeezed to nothing inside a column: keep its height.
+  catsRow: { flexGrow: 0, flexShrink: 0 },
+  cats: { gap: 6, paddingVertical: 2 },
+  cat: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.hairline },
+  catOn: { borderColor: palette.gold400, backgroundColor: "rgba(227,195,132,0.12)" },
+  notice: { flexDirection: "row", alignItems: "center", gap: space.sm, padding: space.md },
   content: { paddingHorizontal: space.xl, gap: space.lg },
   empty: { alignItems: "center", gap: space.md, marginTop: space.xxl },
   hero: { alignItems: "center", gap: space.sm, padding: space.xl },
@@ -231,6 +382,6 @@ const styles = StyleSheet.create({
   chip: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, borderWidth: 1 },
   invite: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md },
-  place: { width: 24, textAlign: "center", fontFamily: fonts.bodyBold },
+  place: { width: 26, alignItems: "center" },
   ladder: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: 2 },
 });

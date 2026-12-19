@@ -1,5 +1,5 @@
 import React from "react";
-import type { StyleProp, ViewStyle } from "react-native";
+import { Platform, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { Easing, FadeInDown, FadeIn, ZoomIn } from "react-native-reanimated";
 import { motion } from "@/theme/tokens";
 import { useReducedMotion } from "./useReducedMotion";
@@ -27,7 +27,9 @@ export function Rise({
   const d = delay + (index ?? 0) * 60;
   const entering = reduced
     ? FadeIn.duration(150)
-    : FadeInDown.delay(d)
+    : Platform.OS === "web"
+      ? FadeIn.delay(d).duration(motion.slow)
+      : FadeInDown.delay(d)
         .duration(motion.slow)
         .easing(settle)
         .withInitialValues({ transform: [{ translateY: distance }], opacity: 0 });

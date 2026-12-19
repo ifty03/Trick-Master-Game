@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -32,6 +32,7 @@ import {
 } from "@/components/royal";
 import { colors, palette, radius, space } from "@/theme/tokens";
 import { unregisterPush } from "@/lib/push";
+import { loadMyRating, setRankingsHidden } from "@/lib/ratings";
 import { BlockedSheet } from "@/components/BlockedSheet";
 import { LEGAL_UPDATED, PRIVACY, PRIVACY_URL, SUPPORT_EMAIL, TERMS, TERMS_URL, type LegalSection } from "@/lib/legal";
 
@@ -51,6 +52,18 @@ export default function SettingsScreen() {
   const [soundFx, setSoundFx] = usePref(soundEffectsPref);
 
   const [updatingAvatar, setUpdatingAvatar] = useState(false);
+
+  // On the public leaderboards (This week, All players)? Friends always see you.
+  const [publicBoards, setPublicBoards] = useState<boolean | null>(null);
+  useEffect(() => {
+    loadMyRating()
+      .then((r) => setPublicBoards(!r.hidden))
+      .catch(() => {});
+  }, []);
+  const togglePublicBoards = (on: boolean) => {
+    setPublicBoards(on);
+    setRankingsHidden(!on).catch(() => setPublicBoards(!on));
+  };
 
   // Alert State
   const [alertConfig, setAlertConfig] = useState<{
@@ -281,6 +294,17 @@ export default function SettingsScreen() {
                 sub={t("Calmer animations and fewer effects", "শান্ত অ্যানিমেশন, কম ইফেক্ট")}
                 right={<Toggle value={reduceMotion} onChange={setReduceMotion} />}
               />
+              {publicBoards !== null && (
+                <>
+                  <View style={styles.divider} />
+                  <Row
+                    icon="podium-outline"
+                    label={t("Show me on public leaderboards", "পাবলিক র‍্যাঙ্কিংয়ে আমাকে দেখাও")}
+                    sub={t("This week and All players. Your friends always see you.", "এই সপ্তাহ আর সবাই। বন্ধুরা সবসময় দেখতে পাবে।")}
+                    right={<Toggle value={publicBoards} onChange={togglePublicBoards} />}
+                  />
+                </>
+              )}
             </GlassPanel>
           </Rise>
 
