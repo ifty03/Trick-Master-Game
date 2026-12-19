@@ -283,6 +283,13 @@ export default function GameScreen() {
   const [room, setRoom] = useState<Room | null>(null);
   const [players, setPlayers] = useState<RoomPlayer[]>([]);
   const [gameState, setGameState] = useState<GameState | null>(null);
+  /** What the table shows right now, readable at once (state updates land later). */
+  const shownRef = useRef<GameState | null>(null);
+  const showState = useCallback((next: GameState | null | ((prev: GameState | null) => GameState | null)) => {
+    const value = typeof next === "function" ? next(shownRef.current) : next;
+    shownRef.current = value;
+    setGameState(value);
+  }, []);
   const [loading, setLoading] = useState(true);
   // Set when the game can't be shown: it ended, you are not in it, or it won't load.
   const [gone, setGone] = useState<null | "ended" | "missing" | "failed">(null);
@@ -346,108 +353,93 @@ export default function GameScreen() {
 
   const myUserId = user?.id ?? "";
 
+  // Every update goes through here, one at a time, deciding against what is on
+  // screen right now (shownRef), never against a state React hasn't drawn yet.
+  // When a trick ends, its cards stay on the table for a moment; updates that
+  // arrive meanwhile wait in a queue and are applied in order afterwards. Nothing
+  // older ever replaces something newer, so the table can't rewind to a stale turn
+  // (which looked like a bot that never moves, or a challenge that never closes).
+  const updateRef = useRef<(s: GameState) => void>(() => {});
   const updateGameStateWithTrickDelay = useCallback((nextState: GameState) => {
-    // If a trick animation is running, queue this state and process it after animation ends
-    // (but never stay paused for long, whatever happened to the animation).
+    // Never stay paused for long, whatever happened to the animation.
     if (isTrickAnimatingRef.current && Date.now() - trickPausedAtRef.current > 6000) {
-      // Stuck: drop the older queued updates and carry on with this newest one.
       isTrickAnimatingRef.current = false;
-      nextStateQueueRef.current = [];
       setIsTrickTransitioning(false);
       setCompletedWinnerId(null);
+      const waiting = nextStateQueueRef.current.splice(0);
+      waiting.forEach((qs) => updateRef.current(qs));
     }
     if (isTrickAnimatingRef.current) {
       nextStateQueueRef.current.push(nextState);
       return;
     }
 
-    setGameState((prevState) => {
-      if (!prevState) {
-        if (nextState.phase === "finished") {
-          router.replace(`/(home)/leaderboard/${id}`);
-        }
-        return nextState;
-      }
+    const prevState = shownRef.current;
+    const finishedGame = () => {
+      if (nextState.phase === "finished") router.replace(`/(home)/leaderboard/${id}`);
+    };
+    if (!prevState) {
+      showState(nextState);
+      finishedGame();
+      return;
+    }
 
-      const prevTrick = prevState.current_trick || [];
-      const nextTrick = nextState.current_trick || [];
+    const prevTrick = prevState.current_trick || [];
+    const nextTrick = nextState.current_trick || [];
+    // A trick just finished when the table clears and the server sends a trick
+    // we haven't shown yet (last_trick holds every card of it, bots' included).
+    const finished = nextState.last_trick ?? [];
+    const trickKey = (t: { clerk_user_id: string; card: number }[] = []) => t.map((c) => `${c.clerk_user_id}:${c.card}`).join(",");
+    const newTrickDone = nextTrick.length === 0 && finished.length > 0 && trickKey(finished) !== trickKey(prevState.last_trick);
 
-      // A trick just finished when the table clears and the server sends a trick
-      // we haven't shown yet (last_trick holds every card of it, bots' included).
-      // Updates can be missed (a bot plays twice between two of them), so this
-      // doesn't rely on having seen every card arrive.
-      const finished = nextState.last_trick ?? [];
-      const trickKey = (t: { clerk_user_id: string; card: number }[] = []) => t.map((c) => `${c.clerk_user_id}:${c.card}`).join(",");
-      const newTrickDone = nextTrick.length === 0 && finished.length > 0 && trickKey(finished) !== trickKey(prevState.last_trick);
-      const prevTrickCompleted = newTrickDone || (prevTrick.length > 0 && prevTrick.length === players.length && nextTrick.length === 0);
-
-      if (prevTrickCompleted) {
-        let fullCompletedTrick = prevTrick;
-        let winnerId = "";
-
-        if (newTrickDone) {
-          fullCompletedTrick = finished;
-        } else {
-          // Older server without last_trick: work out the last card from your own hand.
-          const lastPlayer = players.find((p) => p.seat_order === prevState.current_turn_seat);
-          if (lastPlayer && prevTrick.length === players.length - 1) {
-            const prevHand = prevState.hands[lastPlayer.clerk_user_id] || [];
-            const nextHand = nextState.hands[lastPlayer.clerk_user_id] || [];
-            const playedCard = prevHand.find((c) => !nextHand.includes(c)) || 0;
-            if (playedCard > 0) {
-              fullCompletedTrick = [
-                ...prevTrick,
-                { clerk_user_id: lastPlayer.clerk_user_id, username: lastPlayer.username, seat_order: lastPlayer.seat_order, card: playedCard },
-              ];
-            }
+    let fullTrick: GameState["current_trick"] = [];
+    if (newTrickDone) {
+      fullTrick = finished;
+    } else if (prevTrick.length > 0 && nextTrick.length === 0 && nextState.current_round === prevState.current_round) {
+      // Older server without last_trick.
+      if (prevTrick.length === players.length) fullTrick = prevTrick;
+      else {
+        const lastPlayer = players.find((p) => p.seat_order === prevState.current_turn_seat);
+        if (lastPlayer && prevTrick.length === players.length - 1) {
+          const prevHand = prevState.hands[lastPlayer.clerk_user_id] || [];
+          const nextHand = nextState.hands[lastPlayer.clerk_user_id] || [];
+          const playedCard = prevHand.find((c) => !nextHand.includes(c)) || 0;
+          if (playedCard > 0) {
+            fullTrick = [
+              ...prevTrick,
+              { clerk_user_id: lastPlayer.clerk_user_id, username: lastPlayer.username, seat_order: lastPlayer.seat_order, card: playedCard },
+            ];
           }
         }
-        if (fullCompletedTrick.length > 0) {
-          winnerId = fullCompletedTrick.reduce((highest, item) => (item.card > highest.card ? item : highest)).clerk_user_id;
-        }
-
-        // Pause updates only when there is a trick to show: a pause that never
-        // ends would freeze the table (no more cards, stale round results).
-        if (winnerId) {
-          setIsTrickTransitioning(true);
-          isTrickAnimatingRef.current = true;
-          trickPausedAtRef.current = Date.now();
-        }
-
-        if (winnerId) {
-          setCompletedWinnerId(winnerId);
-
-          setTimeout(() => {
-            setCompletedWinnerId(null);
-            setIsTrickTransitioning(false);
-            isTrickAnimatingRef.current = false;
-
-            // Apply the state that cleared the trick
-            setGameState(nextState);
-            if (nextState.phase === "finished") {
-              router.replace(`/(home)/leaderboard/${id}`);
-            }
-
-            // Drain queued states that arrived during the animation, in order
-            const queue = [...nextStateQueueRef.current];
-            nextStateQueueRef.current = [];
-            queue.forEach((qs) => updateGameStateWithTrickDelay(qs));
-          }, 2500);
-
-          return {
-            ...nextState,
-            current_trick: fullCompletedTrick,
-          };
-        }
       }
+    }
 
-      if (nextState.phase === "finished") {
-        router.replace(`/(home)/leaderboard/${id}`);
-      }
+    if (fullTrick.length > 0) {
+      const winnerId = fullTrick.reduce((hi, c) => (c.card > hi.card ? c : hi)).clerk_user_id;
+      // Hold the finished trick on the table while it flies to the winner.
+      isTrickAnimatingRef.current = true;
+      trickPausedAtRef.current = Date.now();
+      setIsTrickTransitioning(true);
+      setCompletedWinnerId(winnerId);
+      showState({ ...nextState, current_trick: fullTrick });
+      setTimeout(() => {
+        if (!isTrickAnimatingRef.current) return; // the safety net already moved on
+        isTrickAnimatingRef.current = false;
+        setCompletedWinnerId(null);
+        setIsTrickTransitioning(false);
+        showState(nextState);
+        finishedGame();
+        // Then everything that arrived meanwhile, in order.
+        const waiting = nextStateQueueRef.current.splice(0);
+        waiting.forEach((qs) => updateRef.current(qs));
+      }, 2500);
+      return;
+    }
 
-      return nextState;
-    });
-  }, [players, id, router]);
+    showState(nextState);
+    finishedGame();
+  }, [players, id, router, showState]);
+  updateRef.current = updateGameStateWithTrickDelay;
 
   const handleSetGameState = useCallback((nextState: GameState) => {
     // Ignore another table's update, and any update older than the one on screen
@@ -670,7 +662,7 @@ export default function GameScreen() {
     onEmote: (e) => showEmote(e.from_id, e.emote, true),
     onRoastNickname: (e) => {
       // Nicknames show on the seat badges through the next round.
-      setGameState((prev) =>
+      showState((prev) =>
         prev ? { ...prev, nicknames: { ...(prev.nicknames ?? {}), [e.target_id]: { id: e.nickname, by: e.from_id } } } : prev,
       );
     },
@@ -824,7 +816,7 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const nextTrick = [...(gameState.current_trick || []), newTrickObj];
 
     // Optimistically update local state
-    setGameState((prev) => {
+    showState((prev) => {
       if (!prev) return prev;
       return {
         ...prev,
@@ -846,8 +838,8 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       handleSetGameState(data.game_state);
       
     } catch (e) {
-      // Revert to previous state on failure
-      setGameState(prevState);
+      // Revert on failure, unless a newer update already replaced the guess.
+      if (shownRef.current?.current_turn_seat === -1) showState(prevState);
       Alert.alert(t("Error", "সমস্যা"), e instanceof ApiError ? e.message : t("Failed to play card", "চালটা দেওয়া গেল না"));
     } finally {
       setPlayingCard(false);
