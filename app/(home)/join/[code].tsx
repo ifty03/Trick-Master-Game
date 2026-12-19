@@ -60,7 +60,7 @@ export default function JoinScreen() {
           ? (await apiFetch<{ room: Room } | Room>(`/rooms/${code}`).then((d) => ("room" in d ? d.room : d)))
           : await apiFetch<Room>(`/rooms/search/${code.toUpperCase()}`);
         setRoom(r);
-        if (r.status === "playing" && r.allow_spectators !== false) setStarted(true);
+        if (r.status === "playing" && r.allow_spectators !== false && !r.practice) setStarted(true);
         else if (r.status !== "waiting") setError(t("This game has already started.", "এই খেলা শুরু হয়ে গেছে।"));
         else attempt(r);
       } catch {

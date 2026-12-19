@@ -16,7 +16,7 @@ export interface PlayerCard {
 
 export type FriendStatus = "playing" | "table" | "online" | "away" | "offline";
 export type Activity =
-  | { kind: "playing"; room_id: string; room_name: string; round: number; total_rounds: number }
+  | { kind: "playing"; room_id: string; room_name: string; round: number; total_rounds: number; watchable?: boolean }
   | { kind: "table"; room_id: string; room_name: string };
 
 export interface Friend extends PlayerCard {

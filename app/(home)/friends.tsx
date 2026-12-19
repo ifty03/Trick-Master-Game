@@ -256,7 +256,7 @@ export default function FriendsScreen() {
                               onPress={() => router.push(`/(home)/join/${f.activity!.room_id}`)}
                             />
                           )}
-                          {f.activity?.kind === "playing" && (
+                          {f.activity?.kind === "playing" && f.activity.watchable !== false && (
                             <RoyalButton
                               label={t("Watch", "দেখো")}
                               variant="glass"

@@ -1,6 +1,6 @@
 // Crown Rating: your rating and tier, the road to the next tier, recent changes,
 // and where you stand among your friends.
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -60,14 +60,17 @@ export default function RankingsScreen() {
   const next = me ? toNextTier(me.rating) : null;
 
   // The board for the chosen tab and category (kept on screen while the next one loads).
+  const latest = useRef(0);
   const loadTheBoard = useCallback(async () => {
+    const ask = ++latest.current;
     setBoardLoading(true);
     try {
-      setBoard(await loadBoard(scope, category));
+      const b = await loadBoard(scope, category);
+      if (ask === latest.current) setBoard(b);
     } catch {
-      setBoard(null);
+      if (ask === latest.current) setBoard(null);
     } finally {
-      setBoardLoading(false);
+      if (ask === latest.current) setBoardLoading(false);
     }
   }, [scope, category]);
   useEffect(() => {

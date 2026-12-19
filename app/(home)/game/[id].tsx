@@ -661,7 +661,7 @@ export default function GameScreen() {
 
   const isHost = room?.creator_id === myUserId;
   // People watching this game, and their cheers.
-  const spectators = useSpectators(id);
+  const spectators = useSpectators(id, players.length ? players.some((p) => p.clerk_user_id === myUserId) : undefined);
 
   // Quick emotes: a bubble over the sender's seat for a couple of seconds.
   const [emotes, setEmotes] = useState<Record<string, { char: string; key: number }>>({});

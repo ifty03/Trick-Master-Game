@@ -1,6 +1,6 @@
 // For the players at a table: how many people are watching, their cheers
 // floating up the side, and (for the host) a switch to send them away.
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -19,8 +19,11 @@ interface Cheer {
 }
 
 /** Live spectator count and cheers for a table. */
-export function useSpectators(roomId: string | undefined) {
+export function useSpectators(roomId: string | undefined, seated?: boolean) {
   const [count, setCount] = useState(0);
+  // Only someone known to have no seat here is sent to watch instead.
+  const seatedRef = useRef(seated);
+  seatedRef.current = seated;
   const [cheers, setCheers] = useState<Cheer[]>([]);
   useEffect(() => {
     if (!roomId) return;
@@ -34,7 +37,9 @@ export function useSpectators(roomId: string | undefined) {
       setTimeout(() => setCheers((list) => list.filter((x) => x.key !== c.key)), 2600);
     };
     // Not a player at this game (an old link, a lost seat): watch it instead.
-    const onWatchRequired = (e: { room_id: string }) => e.room_id === roomId && router.replace(`/(home)/watch/${roomId}` as never);
+    const onWatchRequired = (e: { room_id: string }) => {
+      if (e.room_id === roomId && seatedRef.current === false) router.replace(`/(home)/watch/${roomId}` as never);
+    };
     s.on("spectators", onCount);
     s.on("watch:react", onCheer);
     s.on("watch:required", onWatchRequired);

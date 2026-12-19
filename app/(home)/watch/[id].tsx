@@ -46,6 +46,8 @@ export default function WatchScreen() {
   const [error, setError] = useState<string | null>(null);
   const [ended, setEnded] = useState<string | null>(null);
   const [finished, setFinished] = useState(false);
+  const finishedRef = useRef(false);
+  finishedRef.current = finished;
   const [rematch, setRematch] = useState<InviteNote | null>(null);
   const [joining, setJoining] = useState(false);
   const [winnerId, setWinnerId] = useState<string | null>(null);
@@ -118,7 +120,8 @@ export default function WatchScreen() {
     const join = async () => {
       const ack = await watchRoom(roomId, userId, code);
       if (ack.ok) setSpectators(ack.spectators ?? 0);
-      else if (ack.code) setError(refusalText(ack.code, t, ack.reason));
+      // Once the game is over the table is gone on the server: keep showing the final scores.
+      else if (ack.code && !finishedRef.current) setError(refusalText(ack.code, t, ack.reason));
     };
     const onState = (g: GameState) => g.room_id === roomId && apply(g);
     const onPlayers = (p: RoomPlayer[]) => Array.isArray(p) && p.every((x) => String(x.room_id) === roomId) && setPlayers(p);
