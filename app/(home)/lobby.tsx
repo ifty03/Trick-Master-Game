@@ -68,6 +68,11 @@ export default function LobbyScreen() {
 
   const [rooms, setRooms] = useState<Room[]>([]);
   const [safety, setSafety] = useState<SafetyTarget | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const go = (path: string) => {
+    setMenuOpen(false);
+    router.push(path as never);
+  };
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -76,7 +81,7 @@ export default function LobbyScreen() {
   const [showPractice, setShowPractice] = useState(false);
   const [practiceBots, setPracticeBots] = useState(3);
   const [practiceRounds, setPracticeRounds] = useState(3);
-  const [practiceRoast, setPracticeRoast] = useState(false);
+  const [practiceRoast, setPracticeRoast] = useState(true);
   const [practiceChallenges, setPracticeChallenges] = useState(true);
   const [startingPractice, setStartingPractice] = useState(false);
   const [tutorialDone, setTutorialDone] = usePref(tutorialDonePref);
@@ -86,8 +91,8 @@ export default function LobbyScreen() {
   const [friendsOnly, setFriendsOnly] = useState(false);
   // Roast moments: follows "private" (friends) until the player sets it.
   const [roastChoice, setRoastChoice] = useState<boolean | null>(null);
-  // Off unless the host turns it on.
-  const roastMode = roastChoice ?? false;
+  // On by default: the host can switch it off.
+  const roastMode = roastChoice ?? true;
   const [challengeMode, setChallengeMode] = useState(true);
   const [createPassword, setCreatePassword] = useState("");
   const [cardsPerPlayer, setCardsPerPlayer] = useState(10);
@@ -309,7 +314,7 @@ export default function LobbyScreen() {
     <View style={{ gap: space.xl }}>
       {/* Greeting */}
       <Rise style={styles.header}>
-        <Pressable onPress={() => router.push("/(home)/settings")} style={styles.userRow} accessibilityLabel={t("Profile and settings", "প্রোফাইল ও সেটিংস")}>
+        <Pressable onPress={() => setMenuOpen(true)} style={styles.userRow} accessibilityLabel={t("Your menu", "তোমার মেনু")}>
           <Avatar name={displayName} uri={user?.imageUrl} size={46} />
           <View style={{ flexShrink: 1 }}>
             {myRating && myRating.games > 0 ? (
@@ -336,9 +341,7 @@ export default function LobbyScreen() {
             badge={friendRequests > 0}
             onPress={() => router.push("/(home)/friends" as never)}
           />
-          <IconButton icon="stats-chart-outline" label={t("Your stats", "তোমার পরিসংখ্যান")} onPress={() => router.push("/(home)/stats" as never)} />
-          <IconButton icon="time-outline" label={t("Game history", "খেলার ইতিহাস")} onPress={() => router.push("/(home)/history")} />
-          <IconButton icon="settings-outline" label={t("Settings", "সেটিংস")} onPress={() => router.push("/(home)/settings")} />
+          <IconButton icon="menu-outline" label={t("Menu", "মেনু")} onPress={() => setMenuOpen(true)} />
         </View>
       </Rise>
 
@@ -475,6 +478,22 @@ export default function LobbyScreen() {
 
   return (
     <RoyalBackground>
+      <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={displayName} eyebrow={t("Menu", "মেনু")}>
+        <View style={{ gap: space.sm }}>
+          {([
+            ["trophy-outline", t("Rankings", "র‍্যাঙ্কিং"), "/(home)/rankings"],
+            ["stats-chart-outline", t("Your stats", "তোমার পরিসংখ্যান"), "/(home)/stats"],
+            ["time-outline", t("Game history", "খেলার ইতিহাস"), "/(home)/history"],
+            ["settings-outline", t("Settings", "সেটিংস"), "/(home)/settings"],
+          ] as const).map(([icon, label, path]) => (
+            <Pressable key={path} onPress={() => go(path)} style={styles.menuRow} accessibilityRole="button" accessibilityLabel={label}>
+              <Ionicons name={icon} size={20} color={palette.gold300} />
+              <RText variant="body" style={{ flex: 1 }}>{label}</RText>
+              <Ionicons name="chevron-forward" size={16} color={palette.textFaint} />
+            </Pressable>
+          ))}
+        </View>
+      </Sheet>
       <SafetySheet target={safety} onClose={() => setSafety(null)} onBlocked={() => fetchRooms()} />
       <FlatList
         data={rooms}
@@ -828,6 +847,15 @@ const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   userRow: { flexDirection: "row", alignItems: "center", gap: space.md, flexShrink: 1 },
   headerActions: { flexDirection: "row", gap: 6, flexShrink: 0 },
+  menuRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.md,
+    paddingVertical: space.md,
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
+    backgroundColor: "rgba(255,255,255,0.04)",
+  },
   hero: {
     borderRadius: 26,
     overflow: "hidden",

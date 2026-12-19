@@ -6,7 +6,7 @@ import * as Speech from "expo-speech";
 import * as SecureStore from "expo-secure-store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createAudioPlayer, type AudioPlayer } from "expo-audio";
-import { languagePref, phoneVoicePref, voiceMutedPref, usePref } from "@/lib/prefs";
+import { announcerLanguagePref, phoneVoicePref, voiceMutedPref, usePref } from "@/lib/prefs";
 import { fillLine, LINES, RECORDED_ONLY, type VoiceLine } from "@/lib/voiceLines";
 import { CLIPS_BN, CLIPS_EN } from "@/lib/voiceClips";
 import { duckMusic } from "@/lib/music";
@@ -75,7 +75,8 @@ const pick = <T,>(arr: T[], line: VoiceLine) => {
 export async function say(line: VoiceLine, vars: Record<string, string | number> = {}) {
   if (voiceMutedPref.get()) return;
 
-  const english = languagePref.get() === "en";
+  // The announcer has its own language setting, apart from the app's.
+  const english = announcerLanguagePref.get() === "en";
   const [first, second] = english ? [CLIPS_EN, CLIPS_BN] : [CLIPS_BN, CLIPS_EN];
   const clips = first[line]?.length ? first[line] : second[line];
   if (!clips?.length && (RECORDED_ONLY.has(line) || !phoneVoicePref.get())) return;

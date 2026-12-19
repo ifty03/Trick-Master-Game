@@ -52,6 +52,8 @@ export const soundEffectsPref = createPref<boolean>("pref.soundEffects", true);
 export const voiceMutedPref = createPref<boolean>("pref.voiceMuted", false);
 /** App language: English or Bangla. */
 export const languagePref = createPref<"en" | "bn">("pref.language", "en");
+/** The announcer's language, apart from the app's: Bangla is the default voice. */
+export const announcerLanguagePref = createPref<"en" | "bn">("pref.announcerLanguage", "bn");
 /** Show "safe / bold" bid suggestions from your hand while bidding. */
 export const bidHintsPref = createPref<boolean>("pref.bidHints", true);
 /** Soft tabla and sitar loop in the background. Off by default. */

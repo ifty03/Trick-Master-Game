@@ -105,7 +105,12 @@ export function TutorialCoach({ state, top }: { state: CoachState; top: number }
     [t, state],
   );
 
-  const current = tips.find((tip) => tip.when && !seen.has(tip.id)) ?? null;
+  // A tip for what's happening now comes first; the welcome only fills a quiet moment
+  // (otherwise it would hide "You're the dealer" until you tapped Got it).
+  const current =
+    tips.find((tip) => tip.id !== "welcome" && tip.when && !seen.has(tip.id)) ??
+    tips.find((tip) => tip.id === "welcome" && !seen.has(tip.id)) ??
+    null;
   const dismiss = (id: TipId) => setSeen((s) => new Set(s).add(id));
 
   const currentId = current?.id;

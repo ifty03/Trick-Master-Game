@@ -101,79 +101,31 @@ export default function RankingsScreen() {
           }
           showsVerticalScrollIndicator={false}
         >
-          {!me && !error && <ActivityIndicator color={palette.gold300} size="large" style={{ marginTop: space.xxl }} />}
-          {error && !me && (
-            <Rise style={styles.empty}>
-              <Medallion size={78} icon="cloud-offline-outline" spin={false} />
-              <RText color={colors.danger} align="center">
-                {error}
-              </RText>
-              <RoyalButton label={t("Try again", "আবার চেষ্টা করো")} variant="glass" onPress={load} />
-            </Rise>
-          )}
-
+          {/* Just where you stand, in one line: your full stats live on the stats screen. */}
           {me && (
-            <Rise>
-              <GlassPanel radius={radius.xl} style={styles.hero}>
-                <View style={[styles.crest, { borderColor: tierInfo(me.tier).color }]}>
-                  <Ionicons name={tierInfo(me.tier).icon} size={30} color={tierInfo(me.tier).color} />
-                </View>
-                <GoldText variant="hero" align="center" style={styles.big}>
-                  {num(me.rating)}
-                </GoldText>
-                <TierBadge tier={me.tier} style={{ alignSelf: "center" }} />
-                <RText variant="bodySmall" align="center" color={palette.textMuted}>
+            <Pressable
+              onPress={() => router.push("/(home)/stats" as never)}
+              accessibilityRole="button"
+              accessibilityLabel={t(`Your Crown Rating ${me.rating}. Open your stats`, `তোমার ক্রাউন রেটিং ${me.rating}। পরিসংখ্যান দেখো`)}
+            >
+              <GlassPanel radius={radius.lg} style={styles.meRow}>
+                <Ionicons name={tierInfo(me.tier).icon} size={20} color={tierInfo(me.tier).color} />
+                <GoldText variant="heading">{num(me.rating)}</GoldText>
+                <TierBadge tier={me.tier} size="sm" />
+                <RText variant="bodySmall" color={palette.textMuted} style={{ flex: 1, textAlign: "right" }} numberOfLines={1}>
                   {me.provisional
-                    ? me.games === 0
-                      ? t("Finish a game with other players to get rated.", "অন্যদের সাথে একটা খেলা শেষ করলেই রেটিং পাবে।")
-                      : t(
-                          `Provisional: ${me.games_to_settle} more ${me.games_to_settle === 1 ? "game" : "games"} until it settles. It moves fast until then.`,
-                          `অস্থায়ী: আর ${num(me.games_to_settle)}টি খেলার পর স্থির হবে। ততক্ষণ দ্রুত ওঠানামা করবে।`,
-                        )
+                    ? t("Provisional", "অস্থায়ী")
                     : me.place
-                      ? t(`#${me.place} of ${me.players} rated players`, `${num(me.players)} জনের মধ্যে #${num(me.place)}`)
+                      ? t(`#${me.place} of ${me.players}`, `${num(me.players)} জনে #${num(me.place)}`)
                       : ""}
                 </RText>
-                <View style={styles.statsRow}>
-                  <Stat label={t("Games", "খেলা")} value={num(me.games)} />
-                  <Stat label={t("Best", "সেরা")} value={num(me.peak)} />
-                  <Stat
-                    label={t("Last game", "শেষ খেলা")}
-                    value={me.recent[0] ? (lang === "bn" ? bnDigits(signed(me.recent[0].delta)) : signed(me.recent[0].delta)) : "–"}
-                    color={me.recent[0] ? (me.recent[0].delta >= 0 ? colors.success : colors.danger) : undefined}
-                  />
-                </View>
-                {next && (
-                  <View style={{ gap: 6, alignSelf: "stretch" }}>
-                    <View style={styles.track}>
-                      <View style={[styles.fill, { width: `${Math.round(next.progress * 100)}%`, backgroundColor: tierInfo(me.tier).color }]} />
-                    </View>
-                    <RText variant="bodySmall" align="center" color={palette.textSoft}>
-                      {t(`${next.points} to ${tierName(next.tier, t)}`, `${tierName(next.tier, t)} হতে আর ${num(next.points)}`)}
-                    </RText>
-                  </View>
-                )}
+                <Ionicons name="chevron-forward" size={16} color={palette.textFaint} />
               </GlassPanel>
-            </Rise>
+            </Pressable>
           )}
 
-          {me && me.recent.length > 1 && (
-            <Rise delay={120} style={{ gap: space.sm }}>
-              <Caps>{t("Recent games", "সাম্প্রতিক খেলা")}</Caps>
-              <View style={styles.chips}>
-                {[...me.recent].reverse().map((g) => (
-                  <View key={g.game_id} style={[styles.chip, { borderColor: (g.delta >= 0 ? colors.success : colors.danger) + "55" }]}>
-                    <RText variant="label" style={{ fontSize: 12 }} color={g.delta >= 0 ? colors.success : colors.danger}>
-                      {lang === "bn" ? bnDigits(signed(g.delta)) : signed(g.delta)}
-                    </RText>
-                  </View>
-                ))}
-              </View>
-            </Rise>
-          )}
-
-          {me && (
-            <Rise delay={180} style={{ gap: space.sm }}>
+          {(
+            <Rise delay={60} style={{ gap: space.sm }}>
               <View style={styles.tabs} accessibilityRole="tablist">
                 {(
                   [
@@ -374,6 +326,7 @@ const styles = StyleSheet.create({
   notice: { flexDirection: "row", alignItems: "center", gap: space.sm, padding: space.md },
   content: { paddingHorizontal: space.xl, gap: space.lg },
   empty: { alignItems: "center", gap: space.md, marginTop: space.xxl },
+  meRow: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: space.sm, paddingHorizontal: space.md },
   hero: { alignItems: "center", gap: space.sm, padding: space.xl },
   crest: { width: 64, height: 64, borderRadius: 32, borderWidth: 1.5, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.25)" },
   big: { fontSize: 56, lineHeight: 64 },

@@ -19,7 +19,16 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
-import Reanimated, { FadeIn, FadeInDown, SlideInDown } from "react-native-reanimated";
+import Reanimated, {
+  Easing as REasing,
+  FadeIn,
+  FadeInDown,
+  SlideInDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from "react-native-reanimated";
 import { useAuthContext } from "@/context/AuthContext";
 import { useGameSocket } from "@/hooks/useGameSocket";
 import { useGameAudio } from "@/hooks/useGameAudio";
@@ -339,6 +348,14 @@ export default function GameScreen() {
 
   const updateGameStateWithTrickDelay = useCallback((nextState: GameState) => {
     // If a trick animation is running, queue this state and process it after animation ends
+    // (but never stay paused for long, whatever happened to the animation).
+    if (isTrickAnimatingRef.current && Date.now() - trickPausedAtRef.current > 6000) {
+      // Stuck: drop the older queued updates and carry on with this newest one.
+      isTrickAnimatingRef.current = false;
+      nextStateQueueRef.current = [];
+      setIsTrickTransitioning(false);
+      setCompletedWinnerId(null);
+    }
     if (isTrickAnimatingRef.current) {
       nextStateQueueRef.current.push(nextState);
       return;
@@ -355,48 +372,46 @@ export default function GameScreen() {
       const prevTrick = prevState.current_trick || [];
       const nextTrick = nextState.current_trick || [];
 
-      const prevTrickCompleted = prevTrick.length > 0 &&
-        (prevTrick.length === players.length - 1 || prevTrick.length === players.length) &&
-        nextTrick.length === 0;
+      // A trick just finished when the table clears and the server sends a trick
+      // we haven't shown yet (last_trick holds every card of it, bots' included).
+      // Updates can be missed (a bot plays twice between two of them), so this
+      // doesn't rely on having seen every card arrive.
+      const finished = nextState.last_trick ?? [];
+      const trickKey = (t: { clerk_user_id: string; card: number }[] = []) => t.map((c) => `${c.clerk_user_id}:${c.card}`).join(",");
+      const newTrickDone = nextTrick.length === 0 && finished.length > 0 && trickKey(finished) !== trickKey(prevState.last_trick);
+      const prevTrickCompleted = newTrickDone || (prevTrick.length > 0 && prevTrick.length === players.length && nextTrick.length === 0);
 
       if (prevTrickCompleted) {
-        setIsTrickTransitioning(true);
-        isTrickAnimatingRef.current = true;
-
         let fullCompletedTrick = prevTrick;
         let winnerId = "";
 
-        if (prevTrick.length === players.length) {
-          const winner = prevTrick.reduce((highest, item) => (item.card > highest.card ? item : highest));
-          winnerId = winner.clerk_user_id;
+        if (newTrickDone) {
+          fullCompletedTrick = finished;
         } else {
-          const lastPlayerSeat = prevState.current_turn_seat;
-          const lastPlayer = players.find((p) => p.seat_order === lastPlayerSeat);
-
-          // The server sends the finished trick (other players' hands are private).
-          const finished = nextState.last_trick ?? [];
-          let playedCard = 0;
-          if (lastPlayer) {
-            playedCard = finished.find((c) => c.clerk_user_id === lastPlayer.clerk_user_id)?.card ?? 0;
-            if (!playedCard) {
-              // Your own card (or an older server that still sends every hand).
-              const prevHand = prevState.hands[lastPlayer.clerk_user_id] || [];
-              const nextHand = nextState.hands[lastPlayer.clerk_user_id] || [];
-              playedCard = prevHand.find((c) => !nextHand.includes(c)) || 0;
+          // Older server without last_trick: work out the last card from your own hand.
+          const lastPlayer = players.find((p) => p.seat_order === prevState.current_turn_seat);
+          if (lastPlayer && prevTrick.length === players.length - 1) {
+            const prevHand = prevState.hands[lastPlayer.clerk_user_id] || [];
+            const nextHand = nextState.hands[lastPlayer.clerk_user_id] || [];
+            const playedCard = prevHand.find((c) => !nextHand.includes(c)) || 0;
+            if (playedCard > 0) {
+              fullCompletedTrick = [
+                ...prevTrick,
+                { clerk_user_id: lastPlayer.clerk_user_id, username: lastPlayer.username, seat_order: lastPlayer.seat_order, card: playedCard },
+              ];
             }
           }
+        }
+        if (fullCompletedTrick.length > 0) {
+          winnerId = fullCompletedTrick.reduce((highest, item) => (item.card > highest.card ? item : highest)).clerk_user_id;
+        }
 
-          if (lastPlayer && playedCard > 0) {
-            const lastPlayedCardObj = {
-              clerk_user_id: lastPlayer.clerk_user_id,
-              username: lastPlayer.username,
-              seat_order: lastPlayer.seat_order,
-              card: playedCard,
-            };
-            fullCompletedTrick = [...prevTrick, lastPlayedCardObj];
-            const winner = fullCompletedTrick.reduce((highest, item) => (item.card > highest.card ? item : highest));
-            winnerId = winner.clerk_user_id;
-          }
+        // Pause updates only when there is a trick to show: a pause that never
+        // ends would freeze the table (no more cards, stale round results).
+        if (winnerId) {
+          setIsTrickTransitioning(true);
+          isTrickAnimatingRef.current = true;
+          trickPausedAtRef.current = Date.now();
         }
 
         if (winnerId) {
@@ -568,6 +583,8 @@ export default function GameScreen() {
   const prevGameStateRef = useRef<GameState | null>(null);
   const nextStateQueueRef = useRef<GameState[]>([]);
   const isTrickAnimatingRef = useRef(false);
+  /** When the current trick pause began (a pause never lasts more than a few seconds). */
+  const trickPausedAtRef = useRef(0);
   const lastUpdateRef = useRef<number>(Date.now());
   const lastRevRef = useRef<number | null>(null);
   const staleTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -888,7 +905,7 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   const myPlayer = players.find((p) => p.clerk_user_id === myUserId);
   const myHand = sortHand(gameState.hands[myUserId] ?? []);
   const isMyTurn = myPlayer?.seat_order === gameState.current_turn_seat;
-  const hint = showBidHints && gameState.phase === "bidding" ? bidHint(myHand, players.length) : null;
+  const hint = (showBidHints || tutorial === "1") && gameState.phase === "bidding" ? bidHint(myHand, players.length) : null;
   const hasBid = gameState.bids[myUserId] !== null && gameState.bids[myUserId] !== undefined;
   const myCollected = gameState.tricks_collected[myUserId] ?? 0;
   const myScore = gameState.scores[myUserId] ?? 0;
@@ -986,22 +1003,35 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
         {/* Turn banner */}
         <View style={styles.bannerWrap}>
-          <GlassPanel radius={radius.pill} style={styles.banner} borderColor={isMyTurn && turnActive ? colors.hairlineStrong : undefined}>
-            {bannerPlayer && <Avatar name={bannerPlayer.username} uri={bannerPlayer.avatar_url} size={26} />}
-            <Reanimated.View key={statusText} entering={FadeIn.duration(260)} style={{ flex: 1 }}>
-              <RText variant="label" numberOfLines={1} color={isMyTurn && turnActive ? palette.gold200 : colors.text}>
+          {(isMyTurn && turnActive) || (gameState.phase === "dealing" && isDealer) ? (
+            // Your move: a solid, gently pulsing gold bar nobody can miss.
+            <YourMoveBanner key={`${gameState.phase}-${gameState.current_round}-${gameState.current_trick.length}`}>
+              {bannerPlayer && <Avatar name={bannerPlayer.username} uri={bannerPlayer.avatar_url} size={26} />}
+              <RText variant="label" numberOfLines={1} color="#1a0f05" style={{ flex: 1, fontWeight: "700" }}>
                 {statusText}
               </RText>
-            </Reanimated.View>
-            <RText variant="label" color={myScore < 0 ? colors.danger : palette.gold300}>
-              {myScore.toLocaleString()}
-            </RText>
-          </GlassPanel>
+              <RText variant="label" color="#1a0f05">
+                {myScore.toLocaleString()}
+              </RText>
+            </YourMoveBanner>
+          ) : (
+            <GlassPanel radius={radius.pill} style={styles.banner}>
+              {bannerPlayer && <Avatar name={bannerPlayer.username} uri={bannerPlayer.avatar_url} size={26} />}
+              <Reanimated.View key={statusText} entering={FadeIn.duration(260)} style={{ flex: 1 }}>
+                <RText variant="label" numberOfLines={1} color={colors.text}>
+                  {statusText}
+                </RText>
+              </Reanimated.View>
+              <RText variant="label" color={myScore < 0 ? colors.danger : palette.gold300}>
+                {myScore.toLocaleString()}
+              </RText>
+            </GlassPanel>
+          )}
         </View>
 
         {tutorial === "1" && (
           <TutorialCoach
-            top={64}
+            top={insets.top + 112}
             state={{
               phase: gameState.phase,
               isMyTurn,
@@ -1478,6 +1508,26 @@ function WaitingLine({ text }: { text: string }) {
   );
 }
 
+/** The turn bar when it's your move: solid gold, breathing, with a buzz when it starts. */
+function YourMoveBanner({ children }: { children: React.ReactNode }) {
+  const [reduced] = usePref(reduceMotionPref);
+  const k = useSharedValue(0);
+  useEffect(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    if (reduced) return;
+    k.value = withRepeat(withTiming(1, { duration: 850, easing: REasing.inOut(REasing.quad) }), -1, true);
+  }, [reduced, k]);
+  const st = useAnimatedStyle(() => ({
+    transform: [{ scale: 1 + 0.025 * k.value }],
+    shadowOpacity: 0.45 + 0.45 * k.value,
+  }));
+  return (
+    <Reanimated.View entering={FadeIn.duration(200)} style={[styles.banner, styles.bannerMine, st]} accessibilityLiveRegion="polite">
+      {children}
+    </Reanimated.View>
+  );
+}
+
 const styles = StyleSheet.create({
   resultsTabs: { flexDirection: "row", alignSelf: "center", gap: 4, padding: 3, borderRadius: 999, borderWidth: 1, borderColor: colors.hairline },
   resultsTab: { paddingHorizontal: 16, paddingVertical: 6, borderRadius: 999 },
@@ -1489,6 +1539,16 @@ const styles = StyleSheet.create({
   roundOf: { fontFamily: fonts.display, fontSize: 16 },
   bannerWrap: { paddingHorizontal: space.lg },
   banner: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingLeft: 6, paddingRight: space.lg, height: 40 },
+  bannerMine: {
+    borderRadius: radius.pill,
+    backgroundColor: palette.gold300,
+    borderWidth: 1,
+    borderColor: palette.gold200,
+    shadowColor: palette.gold300,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 10,
+  },
   staleBanner: {
     flexDirection: "row",
     alignItems: "center",

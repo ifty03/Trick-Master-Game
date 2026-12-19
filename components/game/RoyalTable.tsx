@@ -11,6 +11,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withDelay,
+  withRepeat,
   withSequence,
   withSpring,
   withTiming,
@@ -32,6 +33,7 @@ import {
 } from "@/components/royal";
 import { colors, fonts, gradients, motion, palette, shadow } from "@/theme/tokens";
 import { nicknameOf } from "@/lib/roast";
+import { useT } from "@/lib/i18n";
 
 const SEAT_W = 84;
 const CARD_W = 38;
@@ -69,6 +71,7 @@ export function RoyalTable({
 }: RoyalTableProps) {
   const { width } = useWindowDimensions();
   const reduced = useReducedMotion();
+  const t = useT();
   const size = sizeProp ?? Math.min(340, width - 20);
   const c = size / 2;
 
@@ -180,6 +183,13 @@ export function RoyalTable({
       {players.map((p) => {
         const { x, y } = seatCenter(p.seat_order);
         const isActive = p.seat_order === gameState.current_turn_seat && turnActive && !winnerId;
+        const isDealing = gameState.phase === "dealing" && p.seat_order === gameState.dealer_seat;
+        const acting = isActive || isDealing;
+        const actionLabel = isDealing
+          ? t("Dealing…", "বাটছে…")
+          : gameState.phase === "bidding"
+            ? t("Bidding…", "ডাকছে…")
+            : t("Playing…", "চাল দিচ্ছে…");
         const isMe = p.clerk_user_id === myUserId;
         const bid = gameState.bids[p.clerk_user_id];
         const taken = gameState.tricks_collected[p.clerk_user_id] ?? 0;
@@ -205,6 +215,7 @@ export function RoyalTable({
               </Animated.View>
             )}
             <View style={styles.seatAvatar}>
+              {acting && <ActingHalo reduced={reduced} />}
               {isActive && (
                 <CountdownRing
                   key={`${gameState.updated_at}-${p.seat_order}`}
@@ -239,8 +250,15 @@ export function RoyalTable({
               })()}
             </View>
             <RText variant="label" numberOfLines={1} style={styles.name} color={isMe ? palette.gold200 : colors.text}>
-              {isMe ? "You" : p.username}
+              {isMe ? t("You", "তুমি") : p.username}
             </RText>
+            {acting && (
+              <Animated.View entering={FadeIn.duration(200)} style={styles.actingTag} pointerEvents="none">
+                <RText style={styles.actingText} color="#1a0f05" numberOfLines={1}>
+                  {isMe ? (isDealing ? t("Your deal", "তোমার বাটা") : t("Your turn", "তোমার পালা")) : actionLabel}
+                </RText>
+              </Animated.View>
+            )}
             {(() => {
               // A roast nickname rides on the name badge through the next round.
               const nick = nicknameOf(gameState.nicknames?.[p.clerk_user_id]?.id);
@@ -329,6 +347,20 @@ function TrickCard({
 }
 
 /** Pulse on the winner's avatar as the cards land. */
+/** A soft gold glow that breathes behind whoever has to act now. */
+function ActingHalo({ reduced }: { reduced: boolean }) {
+  const k = useSharedValue(0);
+  useEffect(() => {
+    if (reduced) return;
+    k.value = withRepeat(withTiming(1, { duration: 900, easing: Easing.inOut(Easing.quad) }), -1, true);
+  }, [reduced, k]);
+  const st = useAnimatedStyle(() => ({
+    opacity: reduced ? 0.6 : 0.35 + 0.45 * k.value,
+    transform: [{ scale: reduced ? 1.1 : 1.02 + 0.16 * k.value }],
+  }));
+  return <Animated.View pointerEvents="none" style={[styles.halo, st]} />;
+}
+
 function SeatPulse({ winner, children }: { winner: boolean; children: React.ReactNode }) {
   const s = useSharedValue(1);
   useEffect(() => {
@@ -389,6 +421,28 @@ const styles = StyleSheet.create({
   seat: { position: "absolute", width: SEAT_W, alignItems: "center", zIndex: 10 },
   seatAvatar: { width: 56, height: 56, alignItems: "center", justifyContent: "center" },
   ring: { position: "absolute" },
+  halo: {
+    position: "absolute",
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: "rgba(232, 196, 110, 0.28)",
+    borderWidth: 2,
+    borderColor: palette.gold300,
+    shadowColor: palette.gold300,
+    shadowOpacity: 0.9,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 8,
+  },
+  actingTag: {
+    marginTop: 2,
+    paddingHorizontal: 7,
+    paddingVertical: 1,
+    borderRadius: 999,
+    backgroundColor: palette.gold300,
+  },
+  actingText: { fontSize: 10, lineHeight: 13, fontWeight: "700", letterSpacing: 0.3 },
   emote: {
     position: "absolute",
     top: -34,

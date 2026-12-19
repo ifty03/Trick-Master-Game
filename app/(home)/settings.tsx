@@ -9,7 +9,7 @@ import * as Haptics from "expo-haptics";
 import Constants from "expo-constants";
 import { useVoiceSettings } from "@/lib/voiceHelper";
 import { HAS_MUSIC } from "@/lib/music";
-import { bidHintsPref, musicPref, phoneVoicePref, reduceMotionPref, soundEffectsPref, tutorialDonePref, usePref } from "@/lib/prefs";
+import { announcerLanguagePref, bidHintsPref, musicPref, phoneVoicePref, reduceMotionPref, soundEffectsPref, tutorialDonePref, usePref } from "@/lib/prefs";
 import { useLang, useT } from "@/lib/i18n";
 import { playSound } from "@/lib/sound";
 import { say } from "@/lib/voiceHelper";
@@ -39,6 +39,7 @@ import { LEGAL_UPDATED, PRIVACY, PRIVACY_URL, SUPPORT_EMAIL, TERMS, TERMS_URL, t
 export default function SettingsScreen() {
   const t = useT();
   const [lang, setLang] = useLang();
+  const [voiceLang, setVoiceLang] = usePref(announcerLanguagePref);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useUser();
@@ -227,26 +228,16 @@ export default function SettingsScreen() {
             <GlassPanel radius={radius.xl}>
               <Row
                 icon="language-outline"
-                label={t("Language", "ভাষা")}
-                sub={t("English or Bangla", "ইংরেজি বা বাংলা")}
-                right={
-                  <View style={styles.langSwitch} accessibilityRole="radiogroup">
-                    {(["en", "bn"] as const).map((l) => (
-                      <Pressable
-                        key={l}
-                        onPress={() => setLang(l)}
-                        accessibilityRole="radio"
-                        accessibilityState={{ checked: lang === l }}
-                        accessibilityLabel={l === "en" ? "English" : "Bangla"}
-                        style={[styles.langOpt, lang === l && styles.langOptOn]}
-                      >
-                        <RText variant="label" style={{ fontSize: 12 }} color={lang === l ? palette.night : palette.gold200}>
-                          {l === "en" ? "EN" : "বাংলা"}
-                        </RText>
-                      </Pressable>
-                    ))}
-                  </View>
-                }
+                label={t("App language", "অ্যাপের ভাষা")}
+                sub={t("Menus, buttons and tips", "মেনু, বোতাম আর টিপস")}
+                right={<LangSwitch value={lang} onChange={setLang} />}
+              />
+              <View style={styles.divider} />
+              <Row
+                icon="megaphone-outline"
+                label={t("Announcer language", "ধারাভাষ্যের ভাষা")}
+                sub={t("The voice that calls the game and roasts", "যে কণ্ঠ খেলা আর রোস্ট বলে দেয়")}
+                right={<LangSwitch value={voiceLang} onChange={setVoiceLang} />}
               />
               <View style={styles.divider} />
               <Row
@@ -270,7 +261,7 @@ export default function SettingsScreen() {
               <Row
                 icon="mic-outline"
                 label={t("Announcer", "ধারাভাষ্য")}
-                sub={t("Calls your turn, big bids and tricks, in your app language", "তোমার পালা, বড় ডাক আর হাত জেতা বলে দেয়, অ্যাপের ভাষায়")}
+                sub={t("Calls your turn, big bids and tricks", "তোমার পালা, বড় ডাক আর হাত জেতা বলে দেয়")}
                 right={<Toggle value={!isMuted} onChange={handleToggleVoice} />}
               />
               <View style={styles.divider} />
@@ -566,6 +557,28 @@ function DocSection({ title, children }: { title: string; children: React.ReactN
       <RText color={palette.textSoft} style={{ lineHeight: 21 }}>
         {children}
       </RText>
+    </View>
+  );
+}
+
+/** EN / বাংলা pill switch. */
+function LangSwitch({ value, onChange }: { value: "en" | "bn"; onChange: (l: "en" | "bn") => void }) {
+  return (
+    <View style={styles.langSwitch} accessibilityRole="radiogroup">
+      {(["en", "bn"] as const).map((l) => (
+        <Pressable
+          key={l}
+          onPress={() => onChange(l)}
+          accessibilityRole="radio"
+          accessibilityState={{ checked: value === l }}
+          accessibilityLabel={l === "en" ? "English" : "Bangla"}
+          style={[styles.langOpt, value === l && styles.langOptOn]}
+        >
+          <RText variant="label" style={{ fontSize: 12 }} color={value === l ? palette.night : palette.gold200}>
+            {l === "en" ? "EN" : "বাংলা"}
+          </RText>
+        </Pressable>
+      ))}
     </View>
   );
 }
