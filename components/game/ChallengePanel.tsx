@@ -25,18 +25,7 @@ import { Avatar, Caps, GoldText, RoyalButton, RText, useReducedMotion } from "@/
 import { colors, fonts, palette, radius, space } from "@/theme/tokens";
 import type { Challenge, GameState, RoomPlayer } from "@/types/game";
 import { useT } from "@/lib/i18n";
-
-/** Seconds left until an ISO time, updated a few times a second. */
-function useSecondsLeft(iso?: string | null) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    if (!iso) return;
-    const t = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(t);
-  }, [iso]);
-  if (!iso) return null;
-  return Math.max(0, Math.ceil((new Date(iso).getTime() - now) / 1000));
-}
+import { ActionPopup, useSecondsLeft } from "@/components/game/ActionPopup";
 
 export interface ChallengePanelProps {
   gameState: GameState;
@@ -46,9 +35,11 @@ export interface ChallengePanelProps {
   onAnswer: (accept: boolean) => Promise<void> | void;
   onDone: () => Promise<void> | void;
   bottomInset?: number;
+  /** Where the popup sits from the top of the screen. */
+  top?: number;
 }
 
-export function ChallengePanel({ gameState, players, myUserId, onThrow, onAnswer, onDone, bottomInset = 0 }: ChallengePanelProps) {
+export function ChallengePanel({ gameState, players, myUserId, onThrow, onAnswer, onDone, top = 80 }: ChallengePanelProps) {
   const t = useT();
   const challenges = (gameState.challenges ?? []).filter((c) => c.status !== "expired");
   const bidOf = (uid: string) => gameState.bids[uid] ?? 0;
@@ -58,7 +49,6 @@ export function ChallengePanel({ gameState, players, myUserId, onThrow, onAnswer
   const incoming = challenges.find((c) => c.target_id === myUserId && c.status === "pending");
   const sent = challenges.find((c) => c.challenger_id === myUserId);
   const iAmDone = (gameState.ready_players ?? []).includes(myUserId);
-  const windowLeft = useSecondsLeft(gameState.turn_deadline);
 
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState<null | "throw" | "accept" | "decline" | "done">(null);
@@ -121,22 +111,19 @@ export function ChallengePanel({ gameState, players, myUserId, onThrow, onAnswer
 
   return (
     <>
-      <Animated.View entering={SlideInDown.duration(300)} style={[styles.panel, { paddingBottom: bottomInset + space.md }]}>
-        <View style={styles.header}>
-          <View style={{ flex: 1 }}>
-            <Caps color={palette.rubySoft}>{t("⚔️ Challenge window", "⚔️ চ্যালেঞ্জের সময়")}</Caps>
-            <RText variant="bodySmall" color={palette.textMuted}>
-              {t("Bet that someone misses their bid.", "বাজি ধরো, কেউ তার ডাক মেলাতে পারবে না।")}
-            </RText>
-          </View>
-          {windowLeft !== null && (
-            <View style={[styles.clock, windowLeft <= 5 && styles.clockHot]}>
-              <RText style={styles.clockText} color={windowLeft <= 5 ? palette.rubyMist : palette.gold200}>
-                {windowLeft}
-              </RText>
-            </View>
-          )}
-        </View>
+      <ActionPopup
+        visible
+        deadline={gameState.turn_deadline}
+        eyebrow={t("⚔️ Challenge window", "⚔️ চ্যালেঞ্জের সময়")}
+        title={incoming ? t("You've been challenged!", "তোমাকে চ্যালেঞ্জ দিয়েছে!") : t("Throw a challenge?", "চ্যালেঞ্জ দেবে?")}
+        tone="ruby"
+        top={top}
+      >
+        {!incoming && (
+          <RText variant="bodySmall" color={palette.textMuted}>
+            {t("Bet that someone misses their bid.", "বাজি ধরো, কেউ তার ডাক মেলাতে পারবে না।")}
+          </RText>
+        )}
 
         {incoming ? (
           <IncomingDuel
@@ -229,7 +216,7 @@ export function ChallengePanel({ gameState, players, myUserId, onThrow, onAnswer
               onPress={() => run("done", onDone)}
             />
           ))}
-      </Animated.View>
+      </ActionPopup>
 
       {clash && (
         <VsClash
@@ -331,10 +318,16 @@ function IncomingDuel({
         <StakeLine tone="ruby" text={t(`Accept and miss → −${myBid}`, `নিয়ে না পারলে → −${myBid}`)} />
         <StakeLine tone="gold" text={t("Decline → no points lost, but you're 🐔 Murgi this round", "না নিলে → পয়েন্ট যাবে না, কিন্তু এই রাউন্ডে তুমি 🐔 মুরগি")} />
       </View>
+      {left === 0 ? (
+        <RText variant="label" align="center" color={palette.textSoft}>
+          {t("Too late: this challenge ran out.", "দেরি হয়ে গেছে: চ্যালেঞ্জের সময় শেষ।")}
+        </RText>
+      ) : (
       <View style={{ flexDirection: "row", gap: space.sm }}>
         <RoyalButton label={t("🐔 Decline", "🐔 না")} variant="glass" height={48} style={{ flex: 1 }} loading={busy === "decline"} onPress={onDecline} />
         <RoyalButton label={t("⚔️ Accept", "⚔️ নিলাম")} variant="ruby" height={48} style={{ flex: 1.4 }} loading={busy === "accept"} onPress={onAccept} />
       </View>
+      )}
     </Animated.View>
   );
 }

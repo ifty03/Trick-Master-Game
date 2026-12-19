@@ -44,6 +44,7 @@ import type { GameState, PlayerStatus, Room, RoomPlayer } from "@/types/game";
 import { RoyalTable } from "@/components/game/RoyalTable";
 import { RoastStage } from "@/components/game/RoastStage";
 import { ChallengePanel } from "@/components/game/ChallengePanel";
+import { ActionPopup, useSecondsLeft } from "@/components/game/ActionPopup";
 import { EmoteBar } from "@/components/game/EmoteBar";
 import { SpectatorCheers, SpectatorChip, useSpectators } from "@/components/game/Spectators";
 import { emoteOf, sendEmote, type EmoteId } from "@/lib/emotes";
@@ -486,6 +487,30 @@ export default function GameScreen() {
     }
   }, [id, router]);
 
+  // Round results: seconds until the next round starts by itself.
+  const resultsLeft = useSecondsLeft(gameState?.phase === "scoring" ? gameState.turn_deadline : null);
+
+  // Never sit on an expired moment. If a deadline passes and no update arrives
+  // (a missed live update, a slow network), fetch the game again, and keep
+  // checking every few seconds until it moves on. Popups whose time is up then
+  // disappear by themselves instead of waiting for a reload.
+  const deadlineIso = gameState?.phase === "finished" ? null : gameState?.turn_deadline ?? null;
+  const fetchRef = useRef<() => Promise<unknown>>(async () => {});
+  fetchRef.current = fetchGame;
+  useEffect(() => {
+    if (!deadlineIso) return;
+    const due = new Date(deadlineIso).getTime() + 2500 - Date.now();
+    let again: ReturnType<typeof setInterval> | undefined;
+    const first = setTimeout(() => {
+      fetchRef.current();
+      again = setInterval(() => fetchRef.current(), 4000);
+    }, Math.max(0, due));
+    return () => {
+      clearTimeout(first);
+      if (again) clearInterval(again);
+    };
+  }, [deadlineIso]);
+
   const syncGame = useCallback(async () => {
     if (isSyncing) return;
     setIsSyncing(true);
@@ -742,13 +767,26 @@ export default function GameScreen() {
       handleSetGameState(data.game_state);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     } catch (e) {
-      Alert.alert(t("Error", "সমস্যা"), e instanceof ApiError ? e.message : t("Failed to shuffle cards", "কার্ড বাটা গেল না"));
+      await failedMove(t("Error", "সমস্যা"), e instanceof ApiError ? e.message : t("Failed to shuffle cards", "কার্ড বাটা গেল না"), (g) => g.phase === "dealing");
     } finally {
       setBeginningBidding(false);
     }
   };
 
   const [startingNextRound, setStartingNextRound] = useState(false);
+  /**
+   * A move failed. If the moment already passed (time ran out and the game moved
+   * on, which an older server reports as an error), just catch up quietly;
+   * otherwise tell the player what went wrong.
+   */
+  const failedMove = async (title: string, message: string, stillDue: (g: GameState) => boolean) => {
+    await fetchGame().catch(() => {});
+    const now = shownRef.current;
+    if (now && !stillDue(now)) return;
+    Alert.alert(title, message);
+  };
+  const mySeatNow = (g: GameState) => players.find((p) => p.clerk_user_id === myUserId)?.seat_order === g.current_turn_seat;
+
   const startNextRound = async () => {
     if (!id) return;
     setStartingNextRound(true);
@@ -757,7 +795,7 @@ export default function GameScreen() {
       handleSetGameState(data.game_state);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     } catch (e) {
-      Alert.alert(t("Error", "সমস্যা"), e instanceof ApiError ? e.message : t("Failed to start next round", "পরের রাউন্ড শুরু করা গেল না"));
+      await failedMove(t("Error", "সমস্যা"), e instanceof ApiError ? e.message : t("Failed to start next round", "পরের রাউন্ড শুরু করা গেল না"), (g) => g.phase === "scoring");
     } finally {
       setStartingNextRound(false);
     }
@@ -773,7 +811,7 @@ export default function GameScreen() {
       });
       handleSetGameState(data.game_state);
     } catch (e) {
-      Alert.alert(t("Challenge", "চ্যালেঞ্জ"), e instanceof ApiError ? e.message : failMsg);
+      await failedMove(t("Challenge", "চ্যালেঞ্জ"), e instanceof ApiError ? e.message : failMsg, (g) => g.phase === "challenge");
     }
   };
 
@@ -790,7 +828,7 @@ export default function GameScreen() {
       setBidInput("");
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch (e) {
-      Alert.alert(t("Error", "সমস্যা"), e instanceof ApiError ? e.message : t("Failed to submit bid", "ডাক দেওয়া গেল না"));
+      await failedMove(t("Error", "সমস্যা"), e instanceof ApiError ? e.message : t("Failed to submit bid", "ডাক দেওয়া গেল না"), (g) => g.phase === "bidding" && mySeatNow(g) && (g.bids[myUserId] ?? null) === null);
     } finally {
       setSubmittingBid(false);
     }
@@ -840,7 +878,7 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch (e) {
       // Revert on failure, unless a newer update already replaced the guess.
       if (shownRef.current?.current_turn_seat === -1) showState(prevState);
-      Alert.alert(t("Error", "সমস্যা"), e instanceof ApiError ? e.message : t("Failed to play card", "চালটা দেওয়া গেল না"));
+      await failedMove(t("Error", "সমস্যা"), e instanceof ApiError ? e.message : t("Failed to play card", "চালটা দেওয়া গেল না"), (g) => g.phase === "playing" && mySeatNow(g));
     } finally {
       setPlayingCard(false);
     }
@@ -955,6 +993,8 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   });
   const bannerPlayer = gameState.phase === "dealing" ? dealerPlayer : currentTurnPlayer;
   const actionPad = { paddingBottom: insets.bottom + space.md };
+  // Action popups sit just under the top bar, leaving the hand visible below.
+  const popupTop = insets.top + 58;
   const statusText = getStatusText();
 
   return (
@@ -1108,24 +1148,48 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         )}
 
         {/* Actions */}
-        {gameState.phase === "dealing" && (
+        {gameState.phase === "dealing" && !isDealer && (
           <View style={[styles.actionPanel, actionPad]}>
-            {isDealer ? (
-              <RoyalButton
-                label={t("Shuffle & deal", "বেটে দাও")}
-                onPress={shuffleAndDeal}
-                loading={beginningBidding}
-                height={52}
-                icon={<Ionicons name="shuffle" size={17} color={colors.textOnGold} />}
-              />
-            ) : (
-              <WaitingLine text={t(`Waiting for ${dealerPlayer?.username ?? "the dealer"} to deal`, `${dealerPlayer?.username ?? "ডিলার"} কার্ড বাটার অপেক্ষা`)} />
-            )}
+            <WaitingLine text={t(`Waiting for ${dealerPlayer?.username ?? "the dealer"} to deal`, `${dealerPlayer?.username ?? "ডিলার"} কার্ড বাটার অপেক্ষা`)} />
           </View>
         )}
+        <ActionPopup
+          visible={gameState.phase === "dealing" && isDealer}
+          // No clock on dealing: the popup just stays in front until the dealer deals.
+          deadline={null}
+          eyebrow={t(`Round ${gameState.current_round}`, `রাউন্ড ${gameState.current_round}`)}
+          title={t("You're the dealer", "তুমি বাটবে")}
+          top={popupTop}
+        >
+          <RText variant="bodySmall" color={palette.textMuted}>
+            {t("Shuffle and deal so everyone gets their cards.", "কার্ড বেটে দাও, সবাই তাদের কার্ড পাবে।")}
+          </RText>
+          <RoyalButton
+            label={t("Shuffle & deal", "বেটে দাও")}
+            onPress={shuffleAndDeal}
+            loading={beginningBidding}
+            height={52}
+            icon={<Ionicons name="shuffle" size={17} color={colors.textOnGold} />}
+          />
+        </ActionPopup>
 
-        {gameState.phase === "bidding" && isMyTurn && !hasBid && (
-          <Reanimated.View entering={SlideInDown.duration(300)} style={[styles.actionPanel, styles.bidPanel, actionPad]}>
+        <ActionPopup
+          visible={gameState.phase === "bidding" && isMyTurn && !hasBid}
+          deadline={gameState.turn_deadline}
+          eyebrow={t(`Round ${gameState.current_round}`, `রাউন্ড ${gameState.current_round}`)}
+          title={t("Make your bid", "তোমার ডাক দাও")}
+          top={popupTop}
+        >
+          <View style={styles.bidPanel}>
+            <View style={styles.popupHand} accessibilityLabel={t(`Your cards: ${myHand.join(", ")}`, `তোমার কার্ড: ${myHand.join(", ")}`)}>
+              {myHand.map((c) => (
+                <View key={c} style={styles.popupCard}>
+                  <RText style={styles.popupCardText} color={palette.gold100}>
+                    {c}
+                  </RText>
+                </View>
+              ))}
+            </View>
             <View style={styles.bidRow}>
               <BidNudge label="−5" onPress={() => setBidInput(String(Math.max(0, (parseInt(bidInput, 10) || 0) - 5)))} />
               <View style={styles.bidField}>
@@ -1166,8 +1230,8 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               height={50}
               icon={<Ionicons name="lock-closed" size={14} color={colors.textOnGold} />}
             />
-          </Reanimated.View>
-        )}
+          </View>
+        </ActionPopup>
 
         {gameState.phase === "bidding" && !isMyTurn && !hasBid && (
           <View style={[styles.actionPanel, actionPad]}>
@@ -1192,6 +1256,7 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
             players={players}
             myUserId={myUserId}
             bottomInset={insets.bottom}
+            top={popupTop}
             onThrow={(target) => challengeAction("challenge", { target_id: target }, "Could not throw the challenge")}
             onAnswer={(accept) => challengeAction("challenge/respond", { accept }, "Could not answer the challenge")}
             onDone={() => challengeAction("challenge/done", undefined, "Could not skip")}
@@ -1304,10 +1369,17 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                 const ready = gameState.ready_players ?? [];
                 const iAmReady = ready.includes(myUserId);
                 const waitingOn = players.filter((p) => (p.status ?? "online") === "online" && !ready.includes(p.clerk_user_id)).length;
-                return iAmReady ? (
+                return resultsLeft === 0 ? (
+                  <WaitingLine text={t("Starting the next round…", "পরের রাউন্ড শুরু হচ্ছে…")} />
+                ) : iAmReady ? (
                   <WaitingLine text={t(`Ready · waiting for ${waitingOn} more ${waitingOn === 1 ? "player" : "players"}`, `তৈরি · আরও ${waitingOn} জনের অপেক্ষা`)} />
                 ) : (
-                  <RoyalButton label={t("Ready for next round", "পরের রাউন্ডের জন্য তৈরি")} onPress={startNextRound} loading={startingNextRound} height={52} />
+                  <RoyalButton
+                    label={resultsLeft !== null ? t(`Ready for next round · ${resultsLeft}s`, `পরের রাউন্ডের জন্য তৈরি · ${resultsLeft}s`) : t("Ready for next round", "পরের রাউন্ডের জন্য তৈরি")}
+                    onPress={startNextRound}
+                    loading={startingNextRound}
+                    height={52}
+                  />
                 );
               })()}
             </Reanimated.View>
@@ -1579,6 +1651,18 @@ const styles = StyleSheet.create({
   handCardPressed: { transform: [{ translateY: -10 }] },
   actionPanel: { paddingHorizontal: space.xl, paddingTop: space.xs },
   bidPanel: { gap: space.md },
+  popupHand: { flexDirection: "row", flexWrap: "wrap", gap: 6, justifyContent: "center" },
+  popupCard: {
+    minWidth: 36,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: "rgba(232,196,110,0.45)",
+    backgroundColor: "rgba(232,196,110,0.08)",
+    alignItems: "center",
+  },
+  popupCardText: { fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] },
   bidRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
   hintRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   hintChip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, borderWidth: 1, borderColor: palette.gold600 },

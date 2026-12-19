@@ -2,7 +2,7 @@
 // bids, tricks and scores; never anyone's hand), live updates, cheering, and a
 // seat offer when the players start a rematch.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, View, Alert } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -200,7 +200,11 @@ export default function WatchScreen() {
     const res = await joinTable(rematch.room_id, name);
     setJoining(false);
     if (res.ok) router.replace(`/(home)/room/${rematch.room_id}` as never);
-    else setError(res.message);
+    else {
+      // The seat is gone (full, started...): say so and drop the offer, keep the scores.
+      setRematch(null);
+      Alert.alert(t("Rematch", "আবার খেলা"), res.message);
+    }
   };
 
   const standings = useMemo(() => {
@@ -303,7 +307,10 @@ export default function WatchScreen() {
                   <RText variant="bodySmall" color={palette.textMuted}>
                     {t(`${rematch.from_name} started a new game. Spectators are invited too.`, `${rematch.from_name} নতুন খেলা শুরু করেছে। দর্শকদেরও আমন্ত্রণ।`)}
                   </RText>
-                  <RoyalButton label={t("Take a seat", "বসে পড়ো")} loading={joining} onPress={takeSeat} />
+                  <View style={{ flexDirection: "row", gap: space.sm }}>
+                    <RoyalButton label={t("Not now", "এখন না")} variant="ghost" onPress={() => setRematch(null)} style={{ flex: 1 }} />
+                    <RoyalButton label={t("Take a seat", "বসে পড়ো")} loading={joining} onPress={takeSeat} style={{ flex: 1.4 }} />
+                  </View>
                 </GlassPanel>
               </Animated.View>
             )}
