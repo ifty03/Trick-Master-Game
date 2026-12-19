@@ -92,6 +92,7 @@ function RoyalButtonInner({
     variant === "gold" ? colors.textOnGold : variant === "ruby" ? palette.rubyMist : colors.accent;
 
   const content = (
+    // zIndex keeps the label above the gradient, highlight and sheen on Android.
     <View style={styles.row}>
       {loading ? (
         <ActivityIndicator color={textColor} size="small" />
@@ -175,7 +176,10 @@ function RoyalButtonInner({
           {content}
         </GlassPanel>
       ) : (
-        <View style={[shape, border, styles.center]}>
+        // Keyed by look: when a button turns from an outline (disabled) to gold, Android
+        // could add the gold layer on top of the label and hide it. A fresh view keeps
+        // the order right: fill, highlight, sheen, then the label.
+        <View key={variant} style={[shape, border, styles.center]}>
           {fill}
           {variant === "gold" && <View style={styles.innerHighlight} pointerEvents="none" />}
           {showSheen && width > 0 && (
@@ -197,7 +201,7 @@ function RoyalButtonInner({
 
 const styles = StyleSheet.create({
   center: { alignItems: "center", justifyContent: "center" },
-  row: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 18 },
+  row: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 18, zIndex: 2 },
   sweep: { position: "absolute", top: 0, bottom: 0, left: 0, width: "40%" },
   innerHighlight: {
     position: "absolute",

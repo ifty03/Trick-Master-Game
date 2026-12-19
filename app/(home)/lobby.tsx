@@ -49,6 +49,10 @@ import { tutorialDonePref, usePref } from "@/lib/prefs";
 import { SafetySheet, type SafetyTarget } from "@/components/SafetySheet";
 
 
+type ActiveRoom = { id: string; name: string; current_round: number; total_rounds: number; created_at?: string };
+/** An unfinished game older than this is never offered to resume. */
+const RESUME_MAX_AGE_MS = 6 * 60 * 60_000;
+
 export default function LobbyScreen() {
   const t = useT();
   const router = useRouter();
@@ -91,15 +95,22 @@ export default function LobbyScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searching, setSearching] = useState(false);
 
-  const [activeGame, setActiveGame] = useState<{ room: { id: string; name: string; current_round: number; total_rounds: number } } | null>(null);
+  const [activeGame, setActiveGame] = useState<{ room: ActiveRoom } | null>(null);
 
   const fetchActiveGame = useCallback(async () => {
     try {
-      const data = await apiFetch<{ room: { id: string; name: string; current_round: number; total_rounds: number } }[]>("/rooms?active=true");
+      const data = await apiFetch<{ room: ActiveRoom }[]>("/rooms?active=true");
       // Only accept correctly-shaped entries ({ room: {...} }). Guards against the
       // server returning bare Room objects (old build / route not matched).
+      // Never offer a game that started long ago: no real game lasts that long, so
+      // it was abandoned (the server closes these too, but don't rely on it).
+      const now = Date.now();
       const valid = Array.isArray(data)
-        ? data.filter((d) => d && (d as any).room && (d as any).room.id)
+        ? data.filter((d) => {
+            if (!d?.room?.id) return false;
+            const started = Date.parse(d.room.created_at ?? "");
+            return !Number.isFinite(started) || now - started < RESUME_MAX_AGE_MS;
+          })
         : [];
       setActiveGame(valid.length > 0 ? valid[0] : null);
     } catch {
