@@ -27,6 +27,13 @@ export default function JoinScreen() {
   const [askPassword, setAskPassword] = useState(false);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  // The game has started: you can still watch it.
+  const [started, setStarted] = useState(false);
+  const watch = () => {
+    if (!room) return;
+    const tableCode = isRoomId(code ?? "") ? room.short_id : code;
+    router.replace(`/(home)/watch/${room.id}${tableCode ? `?code=${encodeURIComponent(tableCode)}` : ""}` as never);
+  };
 
   const attempt = useCallback(
     async (r: Room, pw?: string) => {
@@ -53,7 +60,8 @@ export default function JoinScreen() {
           ? (await apiFetch<{ room: Room } | Room>(`/rooms/${code}`).then((d) => ("room" in d ? d.room : d)))
           : await apiFetch<Room>(`/rooms/search/${code.toUpperCase()}`);
         setRoom(r);
-        if (r.status !== "waiting") setError(t("This game has already started.", "এই খেলা শুরু হয়ে গেছে।"));
+        if (r.status === "playing" && r.allow_spectators !== false) setStarted(true);
+        else if (r.status !== "waiting") setError(t("This game has already started.", "এই খেলা শুরু হয়ে গেছে।"));
         else attempt(r);
       } catch {
         setError(t("No table found with that code. It may have closed.", "এই কোডে কোনো টেবিল নেই। হয়তো বন্ধ হয়ে গেছে।"));
@@ -71,7 +79,16 @@ export default function JoinScreen() {
           {room?.name ?? t("Finding the table…", "টেবিল খুঁজছি…")}
         </GoldText>
       </View>
-      {!error && !askPassword && <ActivityIndicator color={palette.gold300} />}
+      {!error && !askPassword && !started && <ActivityIndicator color={palette.gold300} />}
+      {started && (
+        <View style={{ gap: space.md }}>
+          <RText variant="body" align="center" color={palette.textSoft}>
+            {t("This game has already started. You can watch it live and grab a seat if they play again.", "খেলা শুরু হয়ে গেছে। লাইভ দেখতে পারো, আবার খেললে বসে পড়তে পারো।")}
+          </RText>
+          <RoyalButton label={t("Watch the game", "খেলাটা দেখো")} onPress={watch} />
+          <RoyalButton label={t("Back to lobby", "লবিতে ফেরো")} variant="ghost" onPress={() => router.replace("/(home)/lobby")} />
+        </View>
+      )}
       {askPassword && (
         <View style={{ gap: space.md }}>
           <RText variant="body" align="center" color={palette.textSoft}>

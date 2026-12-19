@@ -21,9 +21,12 @@ export function getApiUrl(): string {
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  /** A machine-readable reason, when the server sends one. */
+  code?: string;
+  constructor(message: string, status: number, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -92,7 +95,8 @@ export async function apiFetch<T>(
           : res.status === 401
             ? tNow("Your sign-in has expired. Please sign in again.", "তোমার সাইন-ইনের মেয়াদ শেষ। আবার সাইন ইন করো।")
             : tNow(`Something went wrong (error ${res.status}). Please try again.`, `কিছু একটা গোলমাল হয়েছে (ত্রুটি ${res.status})। আবার চেষ্টা করো।`);
-    throw new ApiError((body as { error?: string }).error ?? fallback, res.status);
+    const b = body as { error?: string; code?: string };
+    throw new ApiError(b.error ?? fallback, res.status, typeof b.code === "string" ? b.code : undefined);
   }
 
   return body as T;

@@ -47,6 +47,7 @@ import { colors, fonts, gradients, palette, radius, shadow, space } from "@/them
 import { useT } from "@/lib/i18n";
 import { useFriendRequestCount } from "@/lib/friends";
 import { loadMyRating, type MyRating } from "@/lib/ratings";
+import { loadLiveTables, type LiveTable } from "@/lib/watch";
 import { TierBadge } from "@/components/TierBadge";
 import { tutorialDonePref, usePref } from "@/lib/prefs";
 import { SafetySheet, type SafetyTarget } from "@/components/SafetySheet";
@@ -132,6 +133,13 @@ export default function LobbyScreen() {
     }, []),
   );
 
+  // Games you could watch: friends' first, then open tables.
+  const [live, setLive] = useState<LiveTable[]>([]);
+  const fetchLive = useCallback(() => {
+    loadLiveTables().then(setLive).catch(() => {});
+  }, []);
+  useFocusEffect(useCallback(() => { fetchLive(); }, [fetchLive]));
+
   const displayName =
     user?.firstName ||
     user?.username ||
@@ -158,7 +166,10 @@ export default function LobbyScreen() {
   }, [fetchRooms]);
 
   useGameSocket("lobby", undefined, {
-    onLobbyUpdate: fetchRooms,
+    onLobbyUpdate: () => {
+      fetchRooms();
+      fetchLive();
+    },
   });
 
   const createRoom = async () => {
@@ -439,6 +450,20 @@ export default function LobbyScreen() {
         </Rise>
       )}
 
+      {live.length > 0 && (
+        <Rise delay={180} style={{ gap: space.sm }}>
+          <View style={styles.liveHead}>
+            <LiveDot />
+            <Caps color={palette.rubySoft}>{t("Live games · watch", "লাইভ খেলা · দেখো")}</Caps>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ gap: space.sm }}>
+            {live.map((g) => (
+              <LiveCard key={g.room_id} game={g} onPress={() => router.push(`/(home)/watch/${g.room_id}` as never)} />
+            ))}
+          </ScrollView>
+        </Rise>
+      )}
+
       <Rise delay={200} style={styles.sectionHeader}>
         <Divider label={t("Open tables", "খোলা টেবিল")} />
         <RText variant="bodySmall" color={palette.textMuted} align="center">
@@ -468,6 +493,7 @@ export default function LobbyScreen() {
               setRefreshing(true);
               fetchRooms();
               fetchActiveGame();
+              fetchLive();
             }}
             tintColor={palette.gold300}
             colors={[palette.gold400]}
@@ -724,6 +750,50 @@ function RoomCard({ room, onPress, onMore }: { room: Room; onPress: () => void; 
   );
 }
 
+/** A game being played right now, with who's in it and how many are watching. */
+function LiveCard({ game, onPress }: { game: LiveTable; onPress: () => void }) {
+  const t = useT();
+  const friends = game.players.filter((p) => p.friend);
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={game.full}
+      accessibilityRole="button"
+      accessibilityLabel={t(`Watch ${game.name}`, `${game.name} দেখো`)}
+      style={({ pressed }) => [pressed && { transform: [{ scale: 0.97 }] }, game.full && { opacity: 0.5 }]}
+    >
+      <GlassPanel radius={radius.lg} borderColor={friends.length ? palette.gold400 : undefined} style={styles.liveCard}>
+        <View style={{ flexDirection: "row" }}>
+          {game.players.slice(0, 4).map((p, i) => (
+            <View key={p.clerk_user_id} style={{ marginLeft: i ? -8 : 0 }}>
+              <Avatar name={p.username} uri={p.avatar_url || null} size={26} />
+            </View>
+          ))}
+        </View>
+        <RText variant="label" numberOfLines={1}>
+          {game.name}
+        </RText>
+        <RText variant="bodySmall" numberOfLines={1} color={friends.length ? palette.gold200 : palette.textMuted}>
+          {friends.length
+            ? t(`${friends.map((p) => p.username).join(", ")} playing`, `${friends.map((p) => p.username).join(", ")} খেলছে`)
+            : t(`${game.players.length} players`, `${game.players.length} জন খেলছে`)}
+        </RText>
+        <View style={styles.liveMeta}>
+          <RText variant="bodySmall" style={{ fontSize: 11 }} color={palette.textFaint}>
+            {t(`Round ${game.round}/${game.total_rounds}`, `রাউন্ড ${game.round}/${game.total_rounds}`)}
+          </RText>
+          <View style={styles.liveEye}>
+            <Ionicons name="eye-outline" size={12} color={palette.textMuted} />
+            <RText variant="bodySmall" style={{ fontSize: 11 }} color={palette.textMuted}>
+              {game.full ? t("Full", "পূর্ণ") : game.spectators}
+            </RText>
+          </View>
+        </View>
+      </GlassPanel>
+    </Pressable>
+  );
+}
+
 function Meta({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text: string }) {
   return (
     <View style={styles.meta}>
@@ -813,6 +883,10 @@ const styles = StyleSheet.create({
   liveRing: { position: "absolute", width: 14, height: 14, borderRadius: 7, backgroundColor: palette.rubyText },
   liveDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: palette.rubyText },
   sectionHeader: { gap: 6 },
+  liveHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  liveCard: { width: 168, padding: space.md, gap: 6 },
+  liveMeta: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  liveEye: { flexDirection: "row", alignItems: "center", gap: 3 },
   room: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.lg },
   roomEmblem: {
     width: 44,

@@ -23,6 +23,7 @@ import { useVoiceSettings } from "@/lib/voiceHelper";
 import { soundEffectsPref, usePref } from "@/lib/prefs";
 import { playSound, preloadSounds } from "@/lib/sound";
 import { apiFetch, ApiError } from "@/lib/api";
+import { setSpectatorsAllowed } from "@/lib/watch";
 import { navigateToGameWhenReady } from "@/lib/navigation";
 import type { Room, RoomPlayer } from "@/types/game";
 import {
@@ -190,6 +191,16 @@ export default function RoomScreen() {
     }
   };
 
+  const setWatching = async (allowed: boolean) => {
+    setRoom((prev) => (prev ? { ...prev, allow_spectators: allowed } : prev));
+    try {
+      await setSpectatorsAllowed(String(id), allowed);
+    } catch (e) {
+      setRoom((prev) => (prev ? { ...prev, allow_spectators: !allowed } : prev));
+      Alert.alert(t("Error", "সমস্যা"), e instanceof ApiError ? e.message : t("Could not change this", "বদলানো গেল না"));
+    }
+  };
+
   const startGame = async () => {
     if (!room || !canStart || !id) return;
     setStarting(true);
@@ -316,6 +327,22 @@ export default function RoomScreen() {
                 </RText>
               </View>
               {isCreator && <Toggle value={!!room?.challenge_mode} onChange={setChallengeMode} />}
+            </GlassPanel>
+          </Rise>
+          <Rise delay={360}>
+            <GlassPanel radius={radius.lg} style={styles.roastRow}>
+              <RText style={{ fontSize: 22 }}>👁️</RText>
+              <View style={{ flex: 1 }}>
+                <RText variant="label">
+                  {t("Spectators", "দর্শক")} {isCreator ? "" : room?.allow_spectators !== false ? t("welcome", "স্বাগত") : t("off", "বন্ধ")}
+                </RText>
+                <RText variant="bodySmall" color={palette.textMuted}>
+                  {room?.friends_only || room?.is_private
+                    ? t("Friends of players and people with the table code can watch. They never see anyone's cards.", "খেলোয়াড়দের বন্ধু আর টেবিল কোড যার কাছে আছে, তারা দেখতে পারবে। কারো হাতের কার্ড দেখবে না।")
+                    : t("Anyone can watch the game live. They never see anyone's cards.", "যে কেউ লাইভ দেখতে পারবে। কারো হাতের কার্ড দেখবে না।")}
+                </RText>
+              </View>
+              {isCreator && <Toggle value={room?.allow_spectators !== false} onChange={setWatching} />}
             </GlassPanel>
           </Rise>
           <RText variant="bodySmall" color={palette.textMuted} align="center">

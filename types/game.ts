@@ -25,6 +25,8 @@ export interface Room {
   practice?: boolean;
   /** Only the host's friends (and invited players) can see and join it. */
   friends_only?: boolean;
+  /** Others may watch the game (the host can turn it off). */
+  allow_spectators?: boolean;
   current_round: number;
   created_at: string;
   /** True when the table needs a password to join. */

@@ -256,6 +256,16 @@ export default function FriendsScreen() {
                               onPress={() => router.push(`/(home)/join/${f.activity!.room_id}`)}
                             />
                           )}
+                          {f.activity?.kind === "playing" && (
+                            <RoyalButton
+                              label={t("Watch", "দেখো")}
+                              variant="glass"
+                              icon={<Ionicons name="eye-outline" size={15} color={palette.gold200} />}
+                              height={34}
+                              sheen={false}
+                              onPress={() => router.push(`/(home)/watch/${f.activity!.room_id}` as never)}
+                            />
+                          )}
                           <IconButton icon="ellipsis-horizontal" size={34} label={t(`More for ${f.username}`, `${f.username}: আরও`)} onPress={() => setRemoving(f)} />
                         </GlassPanel>
                       </React.Fragment>

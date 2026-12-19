@@ -36,6 +36,7 @@ import { RoyalTable } from "@/components/game/RoyalTable";
 import { RoastStage } from "@/components/game/RoastStage";
 import { ChallengePanel } from "@/components/game/ChallengePanel";
 import { EmoteBar } from "@/components/game/EmoteBar";
+import { SpectatorCheers, SpectatorChip, useSpectators } from "@/components/game/Spectators";
 import { emoteOf, sendEmote, type EmoteId } from "@/lib/emotes";
 import { playSound } from "@/lib/sound";
 import { missedBid } from "@/lib/roast";
@@ -643,10 +644,11 @@ export default function GameScreen() {
     },
     onRoomUpdate: (payload) => {
       // The host role moves to another player if the host quits or stays away.
-      const p = payload as { room_id?: string; creator_id?: string; roast_mode?: boolean };
+      const p = payload as { room_id?: string; creator_id?: string; roast_mode?: boolean; allow_spectators?: boolean };
       if (p?.room_id && p.room_id !== id) return; // another table
       if (p?.creator_id) setRoom((prev) => (prev ? { ...prev, creator_id: p.creator_id! } : prev));
       if (typeof p?.roast_mode === "boolean") setRoom((prev) => (prev ? { ...prev, roast_mode: p.roast_mode } : prev));
+      if (typeof p?.allow_spectators === "boolean") setRoom((prev) => (prev ? { ...prev, allow_spectators: p.allow_spectators } : prev));
     },
     onEmote: (e) => showEmote(e.from_id, e.emote, true),
     onRoastNickname: (e) => {
@@ -658,6 +660,8 @@ export default function GameScreen() {
   });
 
   const isHost = room?.creator_id === myUserId;
+  // People watching this game, and their cheers.
+  const spectators = useSpectators(id);
 
   // Quick emotes: a bubble over the sender's seat for a couple of seconds.
   const [emotes, setEmotes] = useState<Record<string, { char: string; key: number }>>({});
@@ -958,6 +962,15 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                 {" "}/ {room?.total_rounds}
               </RText>
             </RText>
+            {room && !room.practice && (
+              <SpectatorChip
+                roomId={id}
+                count={spectators.count}
+                isHost={isHost}
+                allowed={room.allow_spectators !== false}
+                onAllowedChange={(allowed) => setRoom((prev) => (prev ? { ...prev, allow_spectators: allowed } : prev))}
+              />
+            )}
           </View>
           <View style={styles.topBarRight}>
             <IconButton icon={isSyncing ? "sync" : "refresh"} label={t("Refresh game", "রিফ্রেশ")} onPress={syncGame} size={38} />
@@ -1278,6 +1291,7 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
             </Reanimated.View>
           </Reanimated.View>
         )}
+        <SpectatorCheers cheers={spectators.cheers} top={insets.top + 120} />
       </RoyalBackground>
 
       {/* Running totals */}
