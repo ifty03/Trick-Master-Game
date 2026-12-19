@@ -59,6 +59,8 @@ export async function unregisterPush() {
 
 function openFromNotification(data: unknown) {
   const d = data as { type?: string; room_id?: string } | undefined;
+  if (d?.type === "friend_request") return router.push("/(home)/friends?tab=requests" as never);
+  if (d?.type === "friend_accept") return router.push("/(home)/friends" as never);
   if (!d?.room_id) return;
   if (d.type === "invite") router.push(`/(home)/join/${d.room_id}`);
   else if (d.type === "turn") router.push(`/(home)/game/${d.room_id}` as never);

@@ -26,6 +26,8 @@ export default function HomeLayout() {
         <Stack.Screen name="stats" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="join/[code]" />
+        <Stack.Screen name="friends" />
+        <Stack.Screen name="friend/[code]" />
       </Stack>
       <ConnectionBanner />
       <InviteToast />

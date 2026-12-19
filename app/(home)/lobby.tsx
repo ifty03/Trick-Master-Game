@@ -45,6 +45,7 @@ import {
 } from "@/components/royal";
 import { colors, fonts, gradients, palette, radius, shadow, space } from "@/theme/tokens";
 import { useT } from "@/lib/i18n";
+import { useFriendRequestCount } from "@/lib/friends";
 import { tutorialDonePref, usePref } from "@/lib/prefs";
 import { SafetySheet, type SafetyTarget } from "@/components/SafetySheet";
 
@@ -55,6 +56,7 @@ const RESUME_MAX_AGE_MS = 6 * 60 * 60_000;
 
 export default function LobbyScreen() {
   const t = useT();
+  const friendRequests = useFriendRequestCount();
   const router = useRouter();
   const { signOut } = useAuth();
   const { user } = useUser();
@@ -286,14 +288,20 @@ export default function LobbyScreen() {
       <Rise style={styles.header}>
         <Pressable onPress={() => router.push("/(home)/settings")} style={styles.userRow} accessibilityLabel={t("Profile and settings", "প্রোফাইল ও সেটিংস")}>
           <Avatar name={displayName} uri={user?.imageUrl} size={46} />
-          <View>
-            <Caps>{t("Welcome back", "আবার স্বাগতম")}</Caps>
+          <View style={{ flexShrink: 1 }}>
+            <Caps numberOfLines={1}>{t("Welcome back", "আবার স্বাগতম")}</Caps>
             <RText variant="heading" numberOfLines={1} style={{ maxWidth: 200 }}>
               {displayName}
             </RText>
           </View>
         </Pressable>
         <View style={styles.headerActions}>
+          <IconButton
+            icon="people-outline"
+            label={friendRequests ? t(`Friends, ${friendRequests} new requests`, `বন্ধুরা, ${friendRequests}টি নতুন অনুরোধ`) : t("Friends", "বন্ধুরা")}
+            badge={friendRequests > 0}
+            onPress={() => router.push("/(home)/friends" as never)}
+          />
           <IconButton icon="stats-chart-outline" label={t("Your stats", "তোমার পরিসংখ্যান")} onPress={() => router.push("/(home)/stats" as never)} />
           <IconButton icon="time-outline" label={t("Game history", "খেলার ইতিহাস")} onPress={() => router.push("/(home)/history")} />
           <IconButton icon="settings-outline" label={t("Settings", "সেটিংস")} onPress={() => router.push("/(home)/settings")} />
@@ -703,7 +711,7 @@ const styles = StyleSheet.create({
   list: { paddingHorizontal: space.xl },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   userRow: { flexDirection: "row", alignItems: "center", gap: space.md, flexShrink: 1 },
-  headerActions: { flexDirection: "row", gap: space.sm },
+  headerActions: { flexDirection: "row", gap: 6, flexShrink: 0 },
   hero: {
     borderRadius: 26,
     overflow: "hidden",

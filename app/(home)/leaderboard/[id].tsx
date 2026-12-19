@@ -16,6 +16,7 @@ import { lastPlace, roastHighlights } from "@/lib/roast";
 import { useGameSocket } from "@/hooks/useGameSocket";
 import { RoastStage } from "@/components/game/RoastStage";
 import { ResultCard, shareResultCard } from "@/components/game/ResultCard";
+import { AddFriendsCard } from "@/components/AddFriendsCard";
 import type { GameState, LeaderboardEntry, RoomPlayer } from "@/types/game";
 import {
   Avatar,
@@ -269,6 +270,11 @@ export default function LeaderboardScreen() {
                 </View>
               ))}
             </GlassPanel>
+          </Rise>
+        )}
+        {leaderboard.length > 1 && (
+          <Rise delay={1600}>
+            <AddFriendsCard players={leaderboard.map((e) => ({ id: e.clerk_user_id, name: e.username, avatar: avatars[e.clerk_user_id] }))} myId={user?.id} />
           </Rise>
         )}
       </ScrollView>
