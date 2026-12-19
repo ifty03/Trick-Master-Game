@@ -18,6 +18,9 @@
       "bundleIdentifier": "com.trickmaster.game",
       "buildNumber": "3",
       "usesAppleSignIn": true,
+      "entitlements": {
+        "com.apple.developer.usernotifications.time-sensitive": true
+      },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }

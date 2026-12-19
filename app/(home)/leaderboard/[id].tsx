@@ -17,6 +17,7 @@ import { useGameSocket } from "@/hooks/useGameSocket";
 import { RoastStage } from "@/components/game/RoastStage";
 import { ResultCard, shareResultCard } from "@/components/game/ResultCard";
 import { AddFriendsCard } from "@/components/AddFriendsCard";
+import { RatingChangeLine } from "@/components/RatingChangeLine";
 import type { GameState, LeaderboardEntry, RoomPlayer } from "@/types/game";
 import {
   Avatar,
@@ -207,6 +208,7 @@ export default function LeaderboardScreen() {
               )}
             </RText>
           )}
+          {id && <RatingChangeLine roomId={String(id)} myId={user?.id} />}
         </Rise>
 
         {podium.length > 0 ? (

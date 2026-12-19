@@ -38,6 +38,7 @@ export async function joinTable(roomId: string, username: string, password?: str
   } catch (e) {
     const status = e instanceof ApiError ? e.status : undefined;
     const message = e instanceof ApiError ? e.message : "Could not join the table";
-    return { ok: false, needsPassword: status === 403 || /password/i.test(message), message };
+    // A 403 can also mean "friends only": only a password error asks for one.
+    return { ok: false, needsPassword: (status === 403 || status === undefined) && /password/i.test(message), message };
   }
 }

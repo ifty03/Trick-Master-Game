@@ -23,6 +23,8 @@ export interface Room {
   challenge_mode?: boolean;
   /** Practice game against bots. */
   practice?: boolean;
+  /** Only the host's friends (and invited players) can see and join it. */
+  friends_only?: boolean;
   current_round: number;
   created_at: string;
   /** True when the table needs a password to join. */

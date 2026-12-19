@@ -9,6 +9,7 @@ import * as Haptics from "expo-haptics";
 import { Avatar, Caps, Dialog, Field, GlassPanel, IconButton, Medallion, RoyalBackground, RoyalButton, RText, Rise, ScreenHeader } from "@/components/royal";
 import { apiFetch, ApiError } from "@/lib/api";
 import { useT } from "@/lib/i18n";
+import { registerForPush } from "@/lib/push";
 import type { RecentPlayer } from "@/lib/invites";
 import {
   acceptRequest,
@@ -71,6 +72,8 @@ export default function FriendsScreen() {
   useFocusEffect(
     useCallback(() => {
       load();
+      // Friends send requests and invites: ask for notifications here too.
+      registerForPush();
     }, [load]),
   );
   useFriendsEvents(load);

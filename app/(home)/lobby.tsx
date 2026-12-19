@@ -46,6 +46,8 @@ import {
 import { colors, fonts, gradients, palette, radius, shadow, space } from "@/theme/tokens";
 import { useT } from "@/lib/i18n";
 import { useFriendRequestCount } from "@/lib/friends";
+import { loadMyRating, type MyRating } from "@/lib/ratings";
+import { TierBadge } from "@/components/TierBadge";
 import { tutorialDonePref, usePref } from "@/lib/prefs";
 import { SafetySheet, type SafetyTarget } from "@/components/SafetySheet";
 
@@ -80,6 +82,7 @@ export default function LobbyScreen() {
   const [startingTutorial, setStartingTutorial] = useState(false);
   const [roomName, setRoomName] = useState("");
   const [isPrivate, setIsPrivate] = useState(false);
+  const [friendsOnly, setFriendsOnly] = useState(false);
   // Roast moments: follows "private" (friends) until the player sets it.
   const [roastChoice, setRoastChoice] = useState<boolean | null>(null);
   // Off unless the host turns it on.
@@ -121,6 +124,13 @@ export default function LobbyScreen() {
   }, []);
 
   useFocusEffect(useCallback(() => { fetchActiveGame(); }, [fetchActiveGame]));
+  // Crown Rating under your name: tap for the rankings.
+  const [myRating, setMyRating] = useState<MyRating | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      loadMyRating().then(setMyRating).catch(() => {});
+    }, []),
+  );
 
   const displayName =
     user?.firstName ||
@@ -161,7 +171,8 @@ export default function LobbyScreen() {
           name: roomName.trim(),
           cards_per_player: cardsPerPlayer,
           total_rounds: totalRounds,
-          password: isPrivate && createPassword.trim() ? createPassword.trim() : null,
+          password: !friendsOnly && isPrivate && createPassword.trim() ? createPassword.trim() : null,
+          friends_only: friendsOnly,
           roast_mode: roastMode,
           challenge_mode: challengeMode,
           username: displayName,
@@ -171,7 +182,8 @@ export default function LobbyScreen() {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       setShowCreateModal(false);
       setRoomName("");
-      router.push(`/(home)/room/${data.room.id}`);
+      // A friends-only table is empty until you ask them: open the invite list.
+      router.push((friendsOnly ? `/(home)/room/${data.room.id}?invite=1` : `/(home)/room/${data.room.id}`) as never);
     } catch (e) {
       const msg = e instanceof ApiError ? e.message : t("Unknown error", "অজানা সমস্যা");
       Alert.alert(t("Could not create the table", "টেবিল খোলা গেল না"), msg);
@@ -289,7 +301,18 @@ export default function LobbyScreen() {
         <Pressable onPress={() => router.push("/(home)/settings")} style={styles.userRow} accessibilityLabel={t("Profile and settings", "প্রোফাইল ও সেটিংস")}>
           <Avatar name={displayName} uri={user?.imageUrl} size={46} />
           <View style={{ flexShrink: 1 }}>
-            <Caps numberOfLines={1}>{t("Welcome back", "আবার স্বাগতম")}</Caps>
+            {myRating && myRating.games > 0 ? (
+              <Pressable
+                onPress={() => router.push("/(home)/rankings" as never)}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel={t(`Crown Rating ${myRating.rating}. Open rankings`, `ক্রাউন রেটিং ${myRating.rating}। র‍্যাঙ্কিং দেখো`)}
+              >
+                <TierBadge tier={myRating.tier} rating={myRating.rating} size="sm" />
+              </Pressable>
+            ) : (
+              <Caps numberOfLines={1}>{t("Welcome back", "আবার স্বাগতম")}</Caps>
+            )}
             <RText variant="heading" numberOfLines={1} style={{ maxWidth: 200 }}>
               {displayName}
             </RText>
@@ -555,12 +578,33 @@ export default function LobbyScreen() {
           />
           <View style={styles.settingRow}>
             <View style={{ flex: 1 }}>
+              <RText variant="label">{t("Friends only 👥", "শুধু বন্ধুরা 👥")}</RText>
+              <RText variant="bodySmall" color={palette.textMuted}>
+                {t("Only your friends see this table. Invite them in one tap.", "শুধু তোমার বন্ধুরা টেবিলটা দেখবে। এক ট্যাপে ডাকো।")}
+              </RText>
+            </View>
+            <Toggle
+              value={friendsOnly}
+              onChange={(v) => {
+                setFriendsOnly(v);
+                if (v) setIsPrivate(false);
+              }}
+            />
+          </View>
+          <View style={styles.settingRow}>
+            <View style={{ flex: 1 }}>
               <RText variant="label">{t("Private table", "প্রাইভেট টেবিল")}</RText>
               <RText variant="bodySmall" color={palette.textMuted}>
                 {t("Players need a password to join", "বসতে পাসওয়ার্ড লাগবে")}
               </RText>
             </View>
-            <Toggle value={isPrivate} onChange={setIsPrivate} />
+            <Toggle
+              value={isPrivate}
+              onChange={(v) => {
+                setIsPrivate(v);
+                if (v) setFriendsOnly(false);
+              }}
+            />
           </View>
           {isPrivate && (
             <Field
@@ -639,6 +683,7 @@ export default function LobbyScreen() {
 function RoomCard({ room, onPress, onMore }: { room: Room; onPress: () => void; onMore: () => void }) {
   const t = useT();
   const locked = room.is_private ?? !!room.password;
+  const friends = !!room.friends_only;
   const seated = room.room_players?.length;
   return (
     <Pressable
@@ -648,12 +693,12 @@ function RoomCard({ room, onPress, onMore }: { room: Room; onPress: () => void; 
       }}
       accessibilityRole="button"
       onLongPress={onMore}
-      accessibilityLabel={`${locked ? t("Private table", "প্রাইভেট টেবিল") : t("Table", "টেবিল")} ${room.name}`}
+      accessibilityLabel={`${friends ? t("Friends table", "বন্ধুদের টেবিল") : locked ? t("Private table", "প্রাইভেট টেবিল") : t("Table", "টেবিল")} ${room.name}`}
       style={({ pressed }) => [{ transform: [{ scale: pressed ? 0.98 : 1 }] }]}
     >
       <GlassPanel radius={radius.xl} style={styles.room}>
         <View style={[styles.roomEmblem, locked && { borderColor: palette.rubySoft }]}>
-          <Ionicons name={locked ? "lock-closed" : "diamond-outline"} size={18} color={locked ? palette.rubySoft : palette.gold300} />
+          <Ionicons name={friends ? "people" : locked ? "lock-closed" : "diamond-outline"} size={18} color={locked ? palette.rubySoft : palette.gold300} />
         </View>
         <View style={{ flex: 1, gap: 6 }}>
           <RText variant="heading" style={{ fontSize: 20 }} numberOfLines={1}>
@@ -667,6 +712,7 @@ function RoomCard({ room, onPress, onMore }: { room: Room; onPress: () => void; 
                 </RText>
               </Chip>
             )}
+            {friends && <Meta icon="people" text={t("Friends", "বন্ধুরা")} />}
             <Meta icon="layers-outline" text={t(`${room.cards_per_player} cards`, `${room.cards_per_player} কার্ড`)} />
             <Meta icon="repeat-outline" text={t(`${room.total_rounds} ${room.total_rounds === 1 ? "round" : "rounds"}`, `${room.total_rounds} রাউন্ড`)} />
             {seated !== undefined && <Meta icon="people-outline" text={`${seated}/10`} />}

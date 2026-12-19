@@ -12,6 +12,7 @@ import { getSocket } from "@/lib/socket";
 import { playSound } from "@/lib/sound";
 import type { InviteNote } from "@/lib/invites";
 import { useT } from "@/lib/i18n";
+import { declineInvite, dismissInvite } from "@/lib/push";
 
 const SHOW_MS = 12_000;
 
@@ -28,9 +29,13 @@ export function InviteToast() {
       playSound("chime");
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     };
+    // The game started or the table closed: the invite is no use any more.
+    const onGone = (p: { room_id?: string }) => setNote((n) => (n && n.room_id === p?.room_id ? null : n));
     s.on("invite", onInvite);
+    s.on("invite:gone", onGone);
     return () => {
       s.off("invite", onInvite);
+      s.off("invite:gone", onGone);
     };
   }, []);
 
@@ -57,15 +62,27 @@ export function InviteToast() {
           {note.room_name}
         </RText>
       </View>
-      <Pressable onPress={() => setNote(null)} accessibilityLabel="Dismiss invite" hitSlop={8} style={styles.later}>
+      <Pressable
+        onPress={() => {
+          const id = note.room_id;
+          setNote(null);
+          declineInvite(id);
+          dismissInvite(id);
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={t(`Decline the invite to ${note.room_name}`, `${note.room_name}-এর ডাক ফিরিয়ে দাও`)}
+        hitSlop={8}
+        style={styles.later}
+      >
         <RText variant="label" color={palette.textMuted}>
-          {t("Later", "পরে")}
+          {t("Decline", "না")}
         </RText>
       </Pressable>
       <Pressable
         onPress={() => {
           const id = note.room_id;
           setNote(null);
+          dismissInvite(id);
           router.push(`/(home)/join/${id}`);
         }}
         accessibilityRole="button"

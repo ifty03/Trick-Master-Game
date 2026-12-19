@@ -7,6 +7,7 @@ import Constants from "expo-constants";
 import { router } from "expo-router";
 import { apiFetch } from "@/lib/api";
 import { getSocket } from "@/lib/socket";
+import { tNow } from "@/lib/i18n";
 
 let savedToken: string | null = null;
 let asked = false;
@@ -35,6 +36,14 @@ export async function registerForPush() {
         importance: Notifications.AndroidImportance.HIGH,
         vibrationPattern: [0, 180, 120, 180],
       });
+      // Table invites: shown on top of whatever is open, like a call.
+      await Notifications.setNotificationChannelAsync("invites", {
+        name: "Table invites",
+        description: "When a friend invites you to a table",
+        importance: Notifications.AndroidImportance.MAX,
+        vibrationPattern: [0, 250, 150, 250],
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+      });
     }
     let { status } = await Notifications.getPermissionsAsync();
     if (status !== "granted") status = (await Notifications.requestPermissionsAsync()).status;
@@ -57,6 +66,41 @@ export async function unregisterPush() {
   await apiFetch("/profiles/push-token", { method: "DELETE", body: JSON.stringify({ token }) }).catch(() => {});
 }
 
+/** Join / Decline buttons on invite notifications. */
+async function setUpInviteButtons() {
+  await Notifications.setNotificationCategoryAsync("invite", [
+    { identifier: "join", buttonTitle: tNow("Join", "যোগ দাও"), options: { opensAppToForeground: true } },
+    { identifier: "decline", buttonTitle: tNow("Decline", "না"), options: { opensAppToForeground: false, isDestructive: true } },
+  ]).catch(() => {});
+}
+
+/** Remove any invite notification for this table that is still showing. */
+export async function dismissInvite(roomId: string) {
+  if (Platform.OS === "web") return;
+  try {
+    const shown = await Notifications.getPresentedNotificationsAsync();
+    for (const n of shown) {
+      const d = n.request.content.data as { type?: string; room_id?: string } | undefined;
+      if (d?.type === "invite" && d.room_id === roomId) await Notifications.dismissNotificationAsync(n.request.identifier);
+    }
+  } catch {
+    // Nothing to tidy.
+  }
+}
+
+export const declineInvite = (roomId: string) =>
+  apiFetch(`/rooms/${roomId}/invite/decline`, { method: "POST" }).catch(() => {});
+
+function respond(r: Notifications.NotificationResponse) {
+  const data = r.notification.request.content.data as { type?: string; room_id?: string } | undefined;
+  if (data?.type === "invite" && data.room_id && r.actionIdentifier === "decline") {
+    declineInvite(data.room_id);
+    Notifications.dismissNotificationAsync(r.notification.request.identifier).catch(() => {});
+    return;
+  }
+  openFromNotification(data);
+}
+
 function openFromNotification(data: unknown) {
   const d = data as { type?: string; room_id?: string } | undefined;
   if (d?.type === "friend_request") return router.push("/(home)/friends?tab=requests" as never);
@@ -73,11 +117,20 @@ function openFromNotification(data: unknown) {
  */
 export function startPushListeners() {
   if (Platform.OS === "web") return () => {};
-  const tap = Notifications.addNotificationResponseReceivedListener((r) => openFromNotification(r.notification.request.content.data));
-  // Opened by tapping a notification while the app was closed.
+  setUpInviteButtons();
+  const tap = Notifications.addNotificationResponseReceivedListener(respond);
+  // Opened by tapping a notification (or one of its buttons) while the app was closed.
   Notifications.getLastNotificationResponseAsync()
-    .then((r) => r && openFromNotification(r.notification.request.content.data))
+    .then((r) => {
+      if (!r) return;
+      respond(r);
+      Notifications.clearLastNotificationResponseAsync?.().catch(() => {});
+    })
     .catch(() => {});
+
+  // An invite that lapsed (the game started or the table closed): clear it.
+  const onGone = (p: { room_id?: string }) => p?.room_id && dismissInvite(p.room_id);
+  getSocket().on("invite:gone", onGone);
 
   const report = (state: string) => getSocket().emit("presence", { background: state !== "active" });
   const sub = AppState.addEventListener("change", report);
@@ -88,5 +141,6 @@ export function startPushListeners() {
     tap.remove();
     sub.remove();
     getSocket().off("connect", onConnect);
+    getSocket().off("invite:gone", onGone);
   };
 }

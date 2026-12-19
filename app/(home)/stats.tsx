@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from "react";
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -18,6 +18,9 @@ import { useT } from "@/lib/i18n";
 import { ROAST_ACTIONS } from "@/lib/roast";
 import type { PlayerStats } from "@/lib/brainSkills";
 import { BrainSkills } from "@/components/game/BrainSkills";
+import { TierBadge } from "@/components/TierBadge";
+import { loadMyRating, type MyRating } from "@/lib/ratings";
+import { Ionicons } from "@expo/vector-icons";
 import { colors, fonts, palette, radius, space } from "@/theme/tokens";
 
 const num = (n: number | null | undefined, suffix = "") => (n == null ? "—" : `${n.toLocaleString()}${suffix}`);
@@ -29,11 +32,13 @@ export default function StatsScreen() {
   const [stats, setStats] = useState<PlayerStats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [rating, setRating] = useState<MyRating | null>(null);
 
   const load = useCallback(async () => {
     try {
       setError(null);
       setStats(await apiFetch<PlayerStats>("/profiles/stats"));
+      loadMyRating().then(setRating).catch(() => {});
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t("Could not load your stats", "তোমার পরিসংখ্যান আনা গেল না"));
     }
@@ -70,6 +75,23 @@ export default function StatsScreen() {
                 {error}
               </RText>
               <RoyalButton label={t("Try again", "আবার চেষ্টা করো")} variant="glass" onPress={load} />
+            </Rise>
+          )}
+
+          {rating && (
+            <Rise>
+              <Pressable onPress={() => router.push("/(home)/rankings" as never)} accessibilityRole="button" accessibilityLabel={t("Open rankings", "র‍্যাঙ্কিং দেখো")}>
+                <GlassPanel radius={radius.lg} style={styles.crown}>
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <Caps color={palette.gold300}>{t("Crown Rating", "ক্রাউন রেটিং")}</Caps>
+                    <TierBadge tier={rating.tier} rating={rating.rating} />
+                  </View>
+                  <RText variant="bodySmall" color={palette.textSoft}>
+                    {t("Rankings", "র‍্যাঙ্কিং")}
+                  </RText>
+                  <Ionicons name="chevron-forward" size={16} color={palette.gold300} />
+                </GlassPanel>
+              </Pressable>
             </Rise>
           )}
 
@@ -216,6 +238,7 @@ function Tile({ label, value, sub, gold, ruby }: { label: string; value: string;
 }
 
 const styles = StyleSheet.create({
+  crown: { flexDirection: "row", alignItems: "center", gap: space.sm, padding: space.md },
   content: { padding: space.lg, gap: space.lg },
   empty: { alignItems: "center", gap: space.md, marginTop: space.xxl, paddingHorizontal: space.lg },
   hero: { alignItems: "center", padding: space.xl, gap: 4 },

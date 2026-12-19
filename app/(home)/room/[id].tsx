@@ -42,6 +42,7 @@ import {
 } from "@/components/royal";
 import { colors, gradients, palette, radius, shadow, space } from "@/theme/tokens";
 import { tNow, useT } from "@/lib/i18n";
+import { getSocket } from "@/lib/socket";
 import { InviteSheet } from "@/components/InviteSheet";
 import { registerForPush } from "@/lib/push";
 import { isBotUser, SafetySheet, type SafetyTarget } from "@/components/SafetySheet";
@@ -53,7 +54,24 @@ function sortPlayers(list: RoomPlayer[]) {
 
 export default function RoomScreen() {
   const t = useT();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, invite: openInvite } = useLocalSearchParams<{ id: string; invite?: string }>();
+  // "X can't make it": shown for a few seconds when an invited player says no.
+  const [declinedNote, setDeclinedNote] = useState<string | null>(null);
+  useEffect(() => {
+    const s = getSocket();
+    const onInvites = (p: { declined?: { username: string } }) => {
+      if (p?.declined) setDeclinedNote(p.declined.username);
+    };
+    s.on("invites", onInvites);
+    return () => {
+      s.off("invites", onInvites);
+    };
+  }, []);
+  useEffect(() => {
+    if (!declinedNote) return;
+    const timer = setTimeout(() => setDeclinedNote(null), 5000);
+    return () => clearTimeout(timer);
+  }, [declinedNote]);
   const router = useRouter();
   const { user } = useUser();
   const { isSocketReady } = useAuthContext();
@@ -196,7 +214,7 @@ export default function RoomScreen() {
       console.error("leaveRoom error:", e);
     }
   };
-  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(openInvite === "1");
   const shareCode = () => {
     if (!room?.short_id) return;
     Haptics.selectionAsync().catch(() => {});
@@ -327,6 +345,13 @@ export default function RoomScreen() {
           )}
         </View>
       </View>
+      {declinedNote && (
+        <View style={[styles.declined, { top: insets.top + space.sm }]} pointerEvents="none" accessibilityLiveRegion="polite">
+          <RText variant="bodySmall" color={palette.textSoft} align="center">
+            {t(`${declinedNote} can't make it this time`, `${declinedNote} এবার আসতে পারছে না`)}
+          </RText>
+        </View>
+      )}
       <SafetySheet target={safety} onClose={() => setSafety(null)} />
       {room && <InviteSheet visible={inviteOpen} onClose={() => setInviteOpen(false)} room={room} players={players} />}
     </RoyalBackground>
@@ -420,6 +445,16 @@ function TableView({
 }
 
 const styles = StyleSheet.create({
+  declined: {
+    position: "absolute",
+    alignSelf: "center",
+    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
+    borderRadius: 999,
+    backgroundColor: "rgba(18,4,10,0.92)",
+    borderWidth: 1,
+    borderColor: colors.hairlineStrong,
+  },
   body: { paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: space.xl, gap: space.lg },
   codeCard: { flexDirection: "row", alignItems: "center", paddingHorizontal: space.xl, paddingVertical: space.lg },
   code: { letterSpacing: 6, fontSize: 32, lineHeight: 38 },
