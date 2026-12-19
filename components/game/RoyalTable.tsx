@@ -76,7 +76,7 @@ export function RoyalTable({
   const enter = useSharedValue(reduced ? 1 : 0);
   useEffect(() => {
     if (reduced) return;
-    enter.value = withSpring(1, { damping: 14, stiffness: 90, mass: 1 });
+    enter.value = withSpring(1, { damping: 20, stiffness: 120, mass: 1 });
   }, [reduced, enter]);
   const tableStyle = useAnimatedStyle(() => ({
     opacity: enter.value,
@@ -130,7 +130,7 @@ export function RoyalTable({
       {/* Centre */}
       <View style={styles.center} pointerEvents="none">
         {winnerName ? (
-          <Animated.View entering={ZoomIn.springify().damping(12)} style={{ alignItems: "center" }}>
+          <Animated.View entering={ZoomIn.duration(240)} style={{ alignItems: "center" }}>
             <RText style={{ fontSize: 22 }}>👑</RText>
             <GoldText variant="heading" align="center" sheen={false}>
               {winnerName === "You" ? "Your trick" : winnerName}
@@ -196,7 +196,7 @@ export function RoyalTable({
             {emotes?.[p.clerk_user_id] && (
               <Animated.View
                 key={emotes[p.clerk_user_id].key}
-                entering={ZoomIn.springify().damping(9)}
+                entering={ZoomIn.duration(220)}
                 exiting={FadeOut.duration(300)}
                 style={styles.emote}
                 pointerEvents="none"
@@ -322,7 +322,7 @@ function TrickCard({
   });
 
   return (
-    <Animated.View style={[styles.card, st]} entering={reduced ? undefined : ZoomIn.springify().damping(13).stiffness(170)}>
+    <Animated.View style={[styles.card, st]} entering={reduced ? undefined : ZoomIn.duration(220)}>
       <PlayingCard value={card} width={CARD_W} glow={isWinning && sweeping} />
     </Animated.View>
   );

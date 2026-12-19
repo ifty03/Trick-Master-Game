@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet } from "react-native";
-import Animated, { FadeInUp, FadeOutUp } from "react-native-reanimated";
+import Animated, { FadeInDown, FadeInUp, FadeOutDown, FadeOutUp } from "react-native-reanimated";
+import { usePathname } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RText } from "@/components/royal";
 import { useT } from "@/lib/i18n";
@@ -17,6 +18,10 @@ const GRACE_MS = 2500;
 export function ConnectionBanner() {
   const t = useT();
   const insets = useSafeAreaInsets();
+  const pathname = usePathname();
+  // At a table the autopilot plays for you meanwhile; elsewhere, say what is wrong
+  // and keep the pill at the bottom, clear of the screen header.
+  const inGame = pathname.startsWith("/game/");
   const [down, setDown] = useState(false);
 
   useEffect(() => {
@@ -45,15 +50,17 @@ export function ConnectionBanner() {
   if (!down) return null;
   return (
     <Animated.View
-      entering={FadeInUp.duration(220)}
-      exiting={FadeOutUp.duration(200)}
+      entering={(inGame ? FadeInUp : FadeInDown).duration(220)}
+      exiting={(inGame ? FadeOutUp : FadeOutDown).duration(200)}
       pointerEvents="none"
       accessibilityLiveRegion="polite"
-      style={[styles.pill, { top: insets.top + space.xs }]}
+      style={[styles.pill, inGame ? { top: insets.top + space.xs } : { bottom: insets.bottom + space.lg }]}
     >
       <ActivityIndicator size="small" color={palette.gold300} />
-      <RText variant="bodySmall" color={palette.gold100}>
-        {t("Reconnecting… the autopilot covers your turn", "আবার সংযোগ হচ্ছে… ততক্ষণ অটোপাইলট খেলছে")}
+      <RText variant="bodySmall" color={palette.gold100} style={styles.text} numberOfLines={2}>
+        {inGame
+          ? t("Reconnecting… the autopilot covers your turn", "আবার সংযোগ হচ্ছে… ততক্ষণ অটোপাইলট খেলছে")
+          : t("Can't reach the game server. Retrying…", "গেম সার্ভারে পৌঁছানো যাচ্ছে না। আবার চেষ্টা হচ্ছে…")}
       </RText>
     </Animated.View>
   );
@@ -63,6 +70,7 @@ const styles = StyleSheet.create({
   pill: {
     position: "absolute",
     alignSelf: "center",
+    maxWidth: "92%",
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
@@ -75,4 +83,5 @@ const styles = StyleSheet.create({
     zIndex: 60,
     ...shadow.soft,
   },
+  text: { flexShrink: 1 },
 });

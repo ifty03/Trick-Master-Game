@@ -1,17 +1,19 @@
-// Background music: a quiet tabla-and-sitar loop (assets/sounds/music.wav,
-// made by scripts/generate-sounds.js). Off by default; switched in Settings.
+// Background music: a quiet loop from assets/sounds/real/music.* (see scripts/build-sounds.js;
+// none is in the app yet, the Settings switch is hidden). Off by default.
 // Plays only while the app is in front.
 import { AppState, type AppStateStatus } from "react-native";
 import { createAudioPlayer, type AudioPlayer } from "expo-audio";
 import { musicPref } from "@/lib/prefs";
+import { MUSIC_FILE } from "@/lib/soundSources";
 
 const VOLUME = 0.32;
 let player: AudioPlayer | null = null;
 
 function getPlayer(): AudioPlayer | null {
+  if (MUSIC_FILE == null) return null; // no real music in the app: stay silent
   if (!player) {
     try {
-      player = createAudioPlayer(require("@/assets/sounds/music.wav"));
+      player = createAudioPlayer(MUSIC_FILE);
       player.loop = true;
       player.volume = VOLUME;
     } catch {
@@ -37,6 +39,9 @@ export function duckMusic(ms = 1800) {
 }
 
 /** Start following the Settings switch and the app's foreground state. Returns a stop function. */
+/** True when the app has a real music track (otherwise the Music switch is hidden). */
+export const HAS_MUSIC = MUSIC_FILE != null;
+
 export function startMusic(): () => void {
   update();
   const offPref = musicPref.subscribe(() => update());

@@ -44,6 +44,7 @@ import { colors, gradients, palette, radius, shadow, space } from "@/theme/token
 import { tNow, useT } from "@/lib/i18n";
 import { InviteSheet } from "@/components/InviteSheet";
 import { registerForPush } from "@/lib/push";
+import { isBotUser, SafetySheet, type SafetyTarget } from "@/components/SafetySheet";
 
 function sortPlayers(list: RoomPlayer[]) {
   return [...list].sort((a, b) => a.seat_order - b.seat_order);
@@ -68,6 +69,7 @@ export default function RoomScreen() {
 
   const [room, setRoom] = useState<Room | null>(null);
   const [players, setPlayers] = useState<RoomPlayer[]>([]);
+  const [safety, setSafety] = useState<SafetyTarget | null>(null);
 
   // A bell chime when someone new sits down (not for the first load).
   const seenRef = React.useRef<Set<string> | null>(null);
@@ -123,7 +125,8 @@ export default function RoomScreen() {
 
   useGameSocket("room", id, {
     onRoomUpdate: (payload) => {
-      const updated = payload as Room;
+      const { room_id: from, ...updated } = payload as Room & { room_id?: string };
+      if (from && from !== id) return; // another table
       if ((updated.status as string) === "deleted") {
         Alert.alert(
           tNow("Table closed", "টেবিল বন্ধ"),
@@ -132,13 +135,15 @@ export default function RoomScreen() {
         router.replace("/(home)/lobby");
         return;
       }
-      setRoom((prev) => (prev ? { ...prev, ...updated } : updated));
+      setRoom((prev) => (prev ? { ...prev, ...updated } : (updated as Room)));
       if (updated.status === "playing") {
         navigateToGameWhenReady(id!, router);
       }
     },
     onRoomPlayers: (payload) => {
-      setPlayers(sortPlayers(payload as RoomPlayer[]));
+      const list = payload as RoomPlayer[];
+      if (list[0]?.room_id && list[0].room_id !== id) return; // another table
+      setPlayers(sortPlayers(list));
     },
   });
 
@@ -215,7 +220,7 @@ export default function RoomScreen() {
         <ScreenHeader
           eyebrow={t(
             `${room?.cards_per_player} cards · ${room?.total_rounds} ${room?.total_rounds === 1 ? "round" : "rounds"}`,
-            `${room?.cards_per_player} তাস · ${room?.total_rounds} রাউন্ড`,
+            `${room?.cards_per_player} কার্ড · ${room?.total_rounds} রাউন্ড`,
           )}
           title={room?.name ?? t("Table", "টেবিল")}
           onBack={leaveRoom}
@@ -251,7 +256,12 @@ export default function RoomScreen() {
           )}
 
           <Rise delay={160}>
-            <TableView players={players} hostId={room?.creator_id} meId={user?.id} />
+            <TableView
+              players={players}
+              hostId={room?.creator_id}
+              meId={user?.id}
+              onLongPress={(p) => setSafety({ person: { id: p.clerk_user_id, name: p.username }, room: room ? { id: room.id, name: room.name } : undefined })}
+            />
           </Rise>
 
           <Rise delay={240} style={styles.status}>
@@ -300,7 +310,7 @@ export default function RoomScreen() {
         <View style={[styles.footer, { paddingBottom: insets.bottom + space.lg }]}>
           {isCreator ? (
             <RoyalButton
-              label={t("Deal the cards", "তাস বাটো")}
+              label={t("Deal the cards", "কার্ড বাটো")}
               onPress={startGame}
               disabled={!canStart}
               loading={starting}
@@ -311,19 +321,31 @@ export default function RoomScreen() {
             <GlassPanel radius={radius.lg} style={styles.waiting}>
               <ActivityIndicator size="small" color={palette.gold300} />
               <RText variant="label" color={palette.textSoft}>
-                {t(`Waiting for ${host?.username ?? "the host"} to deal`, `${host?.username ?? "হোস্ট"} তাস বাটার অপেক্ষা`)}
+                {t(`Waiting for ${host?.username ?? "the host"} to deal`, `${host?.username ?? "হোস্ট"} কার্ড বাটার অপেক্ষা`)}
               </RText>
             </GlassPanel>
           )}
         </View>
       </View>
+      <SafetySheet target={safety} onClose={() => setSafety(null)} />
       {room && <InviteSheet visible={inviteOpen} onClose={() => setInviteOpen(false)} room={room} players={players} />}
     </RoyalBackground>
   );
 }
 
 /** Oval velvet table with players seated around the rim. */
-function TableView({ players, hostId, meId }: { players: RoomPlayer[]; hostId?: string; meId?: string }) {
+function TableView({
+  players,
+  hostId,
+  meId,
+  onLongPress,
+}: {
+  players: RoomPlayer[];
+  hostId?: string;
+  meId?: string;
+  /** Long-press another player to report or block them. */
+  onLongPress: (p: RoomPlayer) => void;
+}) {
   const t = useT();
   const { width } = useWindowDimensions();
   const w = Math.min(width - space.xl * 2, 420);
@@ -358,13 +380,19 @@ function TableView({ players, hostId, meId }: { players: RoomPlayer[]; hostId?: 
         return (
           <Animated.View
             key={p?.id ?? "open"}
-            entering={ZoomIn.delay(200 + i * 70).springify().damping(13)}
-            layout={LinearTransition.springify().damping(16)}
+            entering={ZoomIn.delay(150 + i * 50).duration(260)}
+            layout={LinearTransition.duration(260)}
             style={[styles.seat, { left: x - 14, top: y, width: avatar + 28 }]}
           >
             {p ? (
               <>
-                <Avatar name={p.username} size={avatar} />
+                <Pressable
+                  disabled={p.clerk_user_id === meId || isBotUser(p.clerk_user_id)}
+                  onLongPress={() => onLongPress(p)}
+                  accessibilityHint={tNow("Long-press to report or block", "রিপোর্ট বা ব্লক করতে চেপে ধরো")}
+                >
+                  <Avatar name={p.username} size={avatar} />
+                </Pressable>
                 {p.clerk_user_id === hostId && (
                   <View style={styles.crown}>
                     <Ionicons name="star" size={9} color={colors.textOnGold} />

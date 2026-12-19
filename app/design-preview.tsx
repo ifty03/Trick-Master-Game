@@ -40,6 +40,7 @@ import { TutorialCoach } from "@/components/game/TutorialCoach";
 import { BrainSkills } from "@/components/game/BrainSkills";
 import { startMusic } from "@/lib/music";
 import { musicPref, usePref } from "@/lib/prefs";
+import { SafetySheet, type SafetyTarget } from "@/components/SafetySheet";
 
 export default function DesignPreview() {
   const insets = useSafeAreaInsets();
@@ -48,6 +49,7 @@ export default function DesignPreview() {
   const [replay, setReplay] = useState(0);
   const [ceremony, setCeremony] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [safety, setSafety] = useState<SafetyTarget | null>(null);
   const [dialog, setDialog] = useState(false);
   const [count, setCount] = useState(10);
   const [name, setName] = useState("");
@@ -224,11 +226,24 @@ export default function DesignPreview() {
         </Section>
 
         <Section title="Sheets & inputs">
+          <RoyalButton
+            label="Report or block (demo)"
+            variant="glass"
+            onPress={() => setSafety({ room: { id: "demo", name: "Friday night" }, person: { id: "demo-user", name: "Rafi" } })}
+          />
+          <SafetySheet target={safety} onClose={() => setSafety(null)} />
           <View style={styles.row}>
             <RoyalButton label="Open sheet" variant="glass" onPress={() => setSheet(true)} style={styles.flex} />
             <RoyalButton label="Dialog" variant="ghost" onPress={() => setDialog(true)} style={styles.flex} />
           </View>
-          <Stepper value={count} onChange={setCount} min={10} max={15} />
+          <View style={styles.row}>
+            <View style={styles.flex}>
+              <Stepper value={count} onChange={setCount} min={10} max={15} />
+            </View>
+            <View style={styles.flex}>
+              <Stepper value={count + 3} onChange={(v) => setCount(v - 3)} min={13} max={18} />
+            </View>
+          </View>
           <Field label="Table name" icon="ribbon-outline" value={name} onChangeText={setName} placeholder="Friday night" />
           <Field label="Password" icon="lock-closed-outline" password placeholder="Password" error={name === "x" ? "Wrong password" : undefined} />
           <View style={[styles.row, styles.center]}>

@@ -37,6 +37,7 @@ export const Field = forwardRef<TextInput, FieldProps>(function Field(
       <Animated.View style={[styles.box, code && styles.codeBox, ring]}>
         {icon && <Ionicons name={icon} size={17} color={palette.textMuted} style={styles.icon} />}
         <TextInput
+          maxFontSizeMultiplier={1.35}
           ref={ref}
           placeholderTextColor={palette.textFaint}
           selectionColor={palette.gold300}

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
   View,
@@ -131,7 +132,11 @@ function RoyalButtonInner({
     }
   })();
 
-  const shape: ViewStyle = { height, borderRadius: radius.lg, overflow: "hidden" };
+  // A solid base under the gradient: if the gradient isn't drawn (it can fail inside
+  // an animated sheet on some Android phones), the button is still gold or ruby
+  // with readable text, never a black box.
+  const base = variant === "gold" ? palette.gold400 : variant === "ruby" ? palette.ruby : undefined;
+  const shape: ViewStyle = { height, borderRadius: radius.lg, overflow: "hidden", backgroundColor: base };
   const border: ViewStyle =
     variant === "ghost"
       ? { borderWidth: 1, borderColor: colors.hairlineStrong }
@@ -156,8 +161,10 @@ function RoyalButtonInner({
         setWidth(e.nativeEvent.layout.width);
       }}
       style={[
-        variant === "gold" && !disabled ? shadow.goldGlow : null,
-        variant === "ruby" && !disabled ? shadow.rubyGlow : null,
+        // Android draws these elevation glows as dark boxes behind a button with no
+        // background of its own, so the glow is iOS (and web) only.
+        variant === "gold" && !disabled && Platform.OS !== "android" ? shadow.goldGlow : null,
+        variant === "ruby" && !disabled && Platform.OS !== "android" ? shadow.rubyGlow : null,
         { opacity: dimmed ? 0.55 : disabled ? 0.45 : 1, borderRadius: radius.lg },
         pressStyle,
         style,

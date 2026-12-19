@@ -96,7 +96,7 @@ A Bengali "adda with friends" identity fits the roast and slap features better t
 
 | Option | Meaning | Feel |
 |--------|---------|------|
-| **Taash Adda** (তাস আড্ডা) | "card hangout" | friendly, social, clearly Bengali (**my pick**) |
+| **Card Adda** (কার্ড আড্ডা) | "card hangout" | friendly, social, clearly Bengali (**my pick**) |
 | Daak (ডাক) | "the call / the bid" | short and punchy, built around bidding |
 | Haat Khela | "hand game" | playful |
 
@@ -187,7 +187,7 @@ Friendly punishment for whoever missed their bid. It is **opt-in per room** ("Ro
   - 👊 **Ghusi** (punch): squash and shake, stars spin round the head
   - 🩴 **Chappal**: a flip-flop flies in and bounces off (very Bengali, very funny)
   - 🍅 **Tomato** / 🥚 **Dim**: splat decal stays on the avatar until the next round
-  - 🏷️ **Nickname**: pick a preset funny title ("Daak-er Raja", "Bid Master 0", "Golpo Shamrat", "Hero Alom of Taash"…) that sticks to their name badge for the next round
+  - 🏷️ **Nickname**: pick a preset funny title ("Daak-er Raja", "Bid Master 0", "Golpo Shamrat", "Hero Alom of Card"…) that sticks to their name badge for the next round
 - **Server:** a `roast:hit` socket event `{ targetId, type }`. Rate limit about 8 hits per second per sender. The server broadcasts each hit to the room, so every phone sees the same chaos. The server also counts hits per type, which feeds fun stats ("Most slapped: Karim, 143 times").
 - The victim sees the hits land on their own avatar with the sounds. They can tap "😤 Revenge next round" (cosmetic only).
 - If several players missed, show them in a quick carousel, or all at once in a grid if 3 or more missed.
@@ -297,7 +297,8 @@ Full scoring for one duel (C = challenger, T = target, b = bid):
 | 6 | Emotes, i18n, rematch, notifications, Sentry, bots | 0–2 | M |
 
 Suggested release split:
-- **Brain-training branding (added later):** the app no longer calls itself "তাস খেলা". Taglines, the share card, sign-in/up, the lobby and invites now pitch a strategy game that trains your brain ("বুদ্ধির খেলা"). The stats screen opens with a Brain score from Prediction, Strategy and Nerve (`components/game/BrainSkills.tsx`, `lib/brainSkills.ts`). Store text is in `docs/STORE_LISTING.md`. Still yours: the app icon (playing cards, A and K, which reads as a casino card game) and the store name in app.json.
+- **Brain-training branding (added later):** the app no longer calls itself "কার্ড খেলা". Taglines, the share card, sign-in/up, the lobby and invites now pitch a strategy game that trains your brain ("বুদ্ধির খেলা"). The stats screen opens with a Brain score from Prediction, Strategy and Nerve (`components/game/BrainSkills.tsx`, `lib/brainSkills.ts`). Store text is in `docs/STORE_LISTING.md`. Still yours: the app icon (playing cards, A and K, which reads as a casino card game) and the store name in app.json.
+- **Audit fixes (added later):** each player now receives only their own hand (`viewFor` on the server) and only members can read a game. The app ignores updates for other tables and out-of-order states (`rev`). Names and table names are length-capped and checked for slurs in English, Banglish and Bangla. Joins can no longer overbook a table, and busy routes are rate-limited. Players can report a table or player and block players: lobby ⋯, the flag in Standings, long-press in the waiting room, and Settings → Blocked players. Crashes are sent to the server (`/api/admin/errors`). Requests time out with a clear message. Touch targets are at least 48 pt and text scaling is capped. Over-the-air updates are set up. The privacy policy and terms are rewritten in both languages (`lib/legal.ts`, published from `docs/`). The steps that need your accounts are in `docs/LAUNCH_SETUP.md`.
 - **v2.0:** Phase 0 + 1 + 2 (stable and new look). Ship this to fix the stall bug quickly.
 - **v2.1:** Phase 3 + 4 (the fun layer).
 - **v2.2:** Phase 5 + 6.
@@ -305,7 +306,7 @@ Suggested release split:
 Server and client must be released together for each version. Add a `protocolVersion` in the socket handshake so an old app shows "Please update" instead of breaking mid-game.
 
 ## 10. Decisions needed from you
-1. App name (3.1): Taash Adda / Daak / Haat Khela / your own.
+1. App name (3.1): Card Adda / Daak / Haat Khela / your own.
 2. Challenge rules in 7.2 (the five questions).
 3. Voice audio source (5): record with friends / voice artist / TTS placeholder.
 4. Should Roast mode default to ON for private rooms?

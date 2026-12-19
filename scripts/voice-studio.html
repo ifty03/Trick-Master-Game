@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Trick Master · Voice Studio</title>
+<style>
+  :root {
+    --night: #0e0b14; --panel: #1a1424; --panel2: #231b31; --line: #3a2d4d;
+    --gold: #e7c271; --gold2: #f6e3b0; --text: #f3ecdf; --muted: #a99db8;
+    --ruby: #d8475d; --jade: #3fbf8f;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: radial-gradient(1200px 600px at 50% -10%, #2a1d3d, var(--night)); color: var(--text);
+    font: 15px/1.45 "Segoe UI", "Noto Sans Bengali", "Hind Siliguri", system-ui, sans-serif; min-height: 100vh; }
+  header { position: sticky; top: 0; z-index: 5; background: rgba(14, 11, 20, .92); backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line); padding: 14px 20px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 18px; color: var(--gold); letter-spacing: .5px; }
+  h1 small { color: var(--muted); font-weight: 400; font-size: 13px; margin-left: 6px; }
+  .grow { flex: 1; }
+  label.f { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 13px; }
+  input[type=text] { background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 10px;
+    padding: 8px 12px; font: inherit; width: 160px; }
+  input[type=text]:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+  .seg { display: inline-flex; background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+  .seg button { background: none; border: 0; color: var(--muted); padding: 6px 14px; border-radius: 999px; font: inherit; cursor: pointer; }
+  .seg button.on { background: var(--gold); color: #241a0b; font-weight: 600; }
+  .progress { font-size: 13px; color: var(--muted); }
+  .progress b { color: var(--gold2); }
+  .bar { height: 4px; background: var(--panel2); border-radius: 4px; overflow: hidden; width: 160px; margin-top: 4px; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), var(--jade)); width: 0; transition: width .3s; }
+  main { max-width: 900px; margin: 0 auto; padding: 20px; }
+  .tips { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; margin-bottom: 18px; color: var(--muted); }
+  .tips b { color: var(--gold2); }
+  .tips ul { margin: 6px 0 0; padding-left: 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
+  .card.active { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
+  .card.done .title::after { content: " ✓"; color: var(--jade); }
+  .title { font-weight: 600; color: var(--gold2); }
+  .when { color: var(--muted); font-size: 13px; }
+  .variants { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .variant { background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 10px; padding: 8px 12px;
+    cursor: pointer; font: inherit; font-size: 17px; text-align: left; }
+  .variant.sel { border-color: var(--gold); background: #33263f; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .btn { border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 10px; padding: 8px 14px;
+    font: inherit; cursor: pointer; }
+  .btn:hover { border-color: var(--gold); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.rec { background: var(--ruby); border-color: var(--ruby); color: #fff; font-weight: 600; }
+  .btn.rec.live { animation: pulse 1s infinite; }
+  .btn.keep { background: var(--jade); border-color: var(--jade); color: #06231a; font-weight: 600; }
+  @keyframes pulse { 50% { opacity: .65; } }
+  .meter { width: 120px; height: 8px; background: var(--panel2); border-radius: 8px; overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--jade), var(--gold), var(--ruby)); }
+  .takes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .take { display: inline-flex; align-items: center; gap: 4px; background: var(--panel2); border: 1px solid var(--line);
+    border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 12px; color: var(--muted); }
+  .take button { background: none; border: 0; color: var(--text); cursor: pointer; font-size: 14px; padding: 2px 6px; border-radius: 999px; }
+  .take button:hover { background: var(--line); }
+  .msg { font-size: 13px; color: var(--muted); }
+  .msg.err { color: var(--ruby); }
+  .hidden { display: none; }
+  select.btn { padding: 6px 10px; }
+  .seg-row { display: grid; grid-template-columns: 28px 34px 1fr 56px 22px; gap: 8px; align-items: center; padding: 6px 0;
+    border-top: 1px solid var(--line); }
+  .seg-row .t { font-size: 16px; }
+  .seg-row .l { color: var(--muted); font-size: 12px; }
+  .seg-row .d { color: var(--muted); font-size: 12px; text-align: right; }
+  .seg-row .i { color: var(--muted); font-size: 12px; }
+  kbd { background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; font-size: 12px; color: var(--gold2); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Voice Studio <small>Trick Master announcer</small></h1>
+  <label class="f">Your name <input id="speaker" type="text" placeholder="e.g. Ashik" maxlength="24" /></label>
+  <div class="seg" id="langs"><button data-l="bn" class="on">বাংলা</button><button data-l="en">English</button></div>
+  <div class="grow"></div>
+  <div class="progress"><span id="prog"></span><div class="bar"><i id="progbar"></i></div></div>
+</header>
+<main>
+  <div class="tips">
+    <b>How to get a voice that feels like a friend at the table</b>
+    <ul>
+      <li>Say it like you're really playing with friends: tease, laugh, shout a little. Flat reading sounds cheap; acting sounds real.</li>
+      <li>A quiet room, phone or headset mic about a hand away from your mouth. Soft furnishings (a bed, curtains) remove echo.</li>
+      <li>Change the words if your version sounds more natural. Different friends recording the same line makes the game feel alive.</li>
+      <li>Keys: <kbd>Space</kbd> record / stop, <kbd>Enter</kbd> keep, <kbd>Backspace</kbd> redo, <kbd>↓</kbd> <kbd>↑</kbd> next / previous line.</li>
+    </ul>
+  </div>
+  <div class="card cut" id="cut">
+    <div class="title">Cut an ElevenLabs recording</div>
+    <div class="when">One part from docs/VOICE_SCRIPT.md (e.g. bn-1.mp3) → it's cut at the pauses into its lines. Check each piece, then save.</div>
+    <div class="row" style="margin-top:10px">
+      <label class="f">Voice name <input id="elVoice" type="text" placeholder="e.g. Rahim" maxlength="24" /></label>
+      <label class="f">Part <select id="elPart" class="btn"></select></label>
+      <label class="btn">Choose MP3…<input id="elFile" type="file" accept="audio/*" class="hidden" /></label>
+      <span class="msg" id="elMsg"></span>
+    </div>
+    <div id="elRows"></div>
+    <div class="row hidden" id="elSaveRow" style="margin-top:10px">
+      <button class="btn keep" id="elSave">Save checked pieces</button>
+      <button class="btn" id="elClear">Clear</button>
+    </div>
+  </div>
+  <div id="list"></div>
+</main>
+
+<script>
+const LABELS = {
+  yourTurnBid: ["Your turn to bid", "তোমার ডাকের পালা"],
+  yourTurnPlay: ["Your turn to play a card", "তোমার চালের পালা"],
+  youDeal: ["You deal this round", "এবার তুমি কার্ড বাটবে"],
+  otherDeals: ["Someone else is dealing", "অন্য কেউ কার্ড বাটছে"],
+  bigBid: ["Someone made a big bid", "কেউ বড় ডাক দিল"],
+  zeroBid: ["Someone bid zero", "কেউ শূন্য ডাকল"],
+  playStarts: ["Bidding over, play starts", "ডাক শেষ, খেলা শুরু"],
+  bigCard: ["A big card is played", "বড় কার্ড পড়ল"],
+  youWonTrick: ["You won the trick", "তুমি হাত জিতলে"],
+  otherWonTrick: ["Someone else won the trick", "অন্য কেউ হাত জিতল"],
+  roundMade: ["You made your bid", "ডাক মিলে গেল"],
+  roundMissed: ["You missed your bid", "ডাক মিলল না"],
+  gameWon: ["You won the game", "তুমি খেলা জিতলে"],
+  lastPlace: ["You came last", "তুমি শেষে"],
+  roastStart: ["Roast begins", "রোস্ট শুরু"],
+  nicknameGiven: ["A funny nickname is given", "মজার নাম দেওয়া হলো"],
+  revenge: ["Vowing revenge", "প্রতিশোধের ঘোষণা"],
+  lastPlaceCeremony: ["Crowning the last-place king", "শেষের রাজার মুকুট"],
+  challengeOpen: ["Challenge window opens", "চ্যালেঞ্জের সময়"],
+  challengeThrown: ["A challenge is thrown", "চ্যালেঞ্জ দেওয়া হলো"],
+  challengeYou: ["You've been challenged", "তোমাকে চ্যালেঞ্জ"],
+  challengeAccepted: ["Challenge accepted", "চ্যালেঞ্জ গ্রহণ"],
+  chickenOut: ["Someone chickened out", "কেউ ভয়ে পালাল"],
+  emoteFire: ["Emote: fire", "ইমোট: আগুন"],
+  emoteLaugh: ["Emote: laugh", "ইমোট: হাসি"],
+  emoteCry: ["Emote: cry", "ইমোট: কান্না"],
+  emoteClown: ["Emote: clown", "ইমোট: জোকার"],
+  emoteClap: ["Emote: clap", "ইমোট: হাততালি"],
+  emoteAngry: ["Emote: angry", "ইমোট: রাগ"],
+  emoteThink: ["Emote: thinking", "ইমোট: ভাবনা"],
+  emotePray: ["Emote: pray", "ইমোট: দোয়া"],
+  gameOver: ["Game over", "খেলা শেষ"],
+  roastHit: ["Hit during a roast (short ouch)", "রোস্টে মার খেয়ে উফ"],
+};
+const RATE = 24000;      // saved sample rate: clear speech, small files
+const MAX_SEC = 7;       // auto-stop
+
+const $ = (s, el = document) => el.querySelector(s);
+let state = { lines: {}, clips: { bn: {}, en: {} } };
+let lang = localStorage.getItem("vs.lang") || "bn";
+let active = 0;
+let sel = {};            // line -> selected variant index
+let pending = null;      // { line, wav: Blob, url }
+let rec = null;          // live recording
+let keys = [];
+
+const speakerEl = $("#speaker");
+speakerEl.value = localStorage.getItem("vs.speaker") || "";
+speakerEl.addEventListener("input", () => localStorage.setItem("vs.speaker", speakerEl.value.trim()));
+
+document.querySelectorAll("#langs button").forEach((b) => {
+  b.classList.toggle("on", b.dataset.l === lang);
+  b.onclick = () => { lang = b.dataset.l; localStorage.setItem("vs.lang", lang);
+    document.querySelectorAll("#langs button").forEach((x) => x.classList.toggle("on", x === b)); render(); };
+});
+
+const variantsFor = (line) => {
+  const set = state.lines[line];
+  return ((lang === "bn" ? set.bn : set.en) || []).filter((t) => !/\{\w+\}/.test(t));
+};
+
+async function load() {
+  state = await (await fetch("/api/state")).json();
+  keys = Object.keys(state.lines);
+  render();
+}
+
+function render() {
+  const list = $("#list");
+  list.innerHTML = "";
+  let done = 0;
+  keys.forEach((line, i) => {
+    const takes = state.clips[lang][line] || [];
+    if (takes.length) done++;
+    const v = variantsFor(line);
+    const s = sel[line] ?? 0;
+    const card = document.createElement("div");
+    card.className = "card" + (i === active ? " active" : "") + (takes.length ? " done" : "");
+    card.dataset.i = i;
+    const [en, bn] = LABELS[line] || [line, line];
+    card.innerHTML = `
+      <div class="title">${lang === "bn" ? bn : en}</div>
+      <div class="when">${lang === "bn" ? en : bn}</div>
+      <div class="variants">${v.map((t, k) => `<button class="variant${k === s ? " sel" : ""}" data-k="${k}">${esc(t)}</button>`).join("")}</div>
+      <div class="row">
+        <button class="btn rec">● Record</button>
+        <label class="btn">Import a file<input type="file" accept="audio/*" class="hidden" /></label>
+        <div class="meter hidden"><i></i></div>
+        <span class="pending hidden row"><button class="btn play">▶ Listen</button><button class="btn keep">Keep</button><button class="btn redo">Redo</button></span>
+        <span class="msg"></span>
+      </div>
+      <div class="takes">${takes.map((p) => `<span class="take">${esc(p.split("/").pop())}<button data-play="${p}" title="Play">▶</button><button data-del="${p}" title="Delete">✕</button></span>`).join("")}</div>`;
+    card.onclick = (e) => { if (active !== i) { active = i; markActive(); } };
+    card.querySelectorAll(".variant").forEach((b) => (b.onclick = () => { sel[line] = Number(b.dataset.k); render(); }));
+    $(".rec", card).onclick = (e) => { e.stopPropagation(); active = i; markActive(); toggleRecord(); };
+    $("input[type=file]", card).onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      active = i; markActive();
+      try { setPending(line, await processAudio(await f.arrayBuffer())); } catch (err) { msg("Couldn't read that file: " + err.message, true); }
+    };
+    $(".play", card).onclick = () => pending && new Audio(pending.url).play();
+    $(".keep", card).onclick = () => keep();
+    $(".redo", card).onclick = () => clearPending();
+    card.querySelectorAll("[data-play]").forEach((b) => (b.onclick = () => new Audio("/clip?p=" + encodeURIComponent(b.dataset.play)).play()));
+    card.querySelectorAll("[data-del]").forEach((b) => (b.onclick = async () => {
+      if (!confirm("Delete " + b.dataset.del + "?")) return;
+      await fetch("/api/delete?p=" + encodeURIComponent(b.dataset.del), { method: "POST" }); await load();
+    }));
+    list.appendChild(card);
+    if (pending && pending.line === line) showPending(card);
+  });
+  $("#prog").innerHTML = `<b>${done}</b> of ${keys.length} lines recorded in ${lang === "bn" ? "Bangla" : "English"}`;
+  $("#progbar").style.width = (100 * done / Math.max(1, keys.length)) + "%";
+}
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const cardEl = () => document.querySelector(`.card[data-i="${active}"]`);
+function markActive() {
+  document.querySelectorAll(".card").forEach((c) => c.classList.toggle("active", Number(c.dataset.i) === active));
+  cardEl()?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+function msg(t, err) { const m = $(".msg", cardEl()); if (m) { m.textContent = t; m.classList.toggle("err", !!err); } }
+
+async function toggleRecord() {
+  if (rec) return stopRecord();
+  if (!speakerEl.value.trim()) { speakerEl.focus(); msg("Write your name first (top left), so the take is credited to you.", true); return; }
+  clearPending();
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: false, channelCount: 1 } });
+  } catch (e) { msg("Microphone not available: " + e.message, true); return; }
+  const mr = new MediaRecorder(stream);
+  const chunks = [];
+  mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  const ctx = new AudioContext();
+  const an = ctx.createAnalyser(); an.fftSize = 1024;
+  ctx.createMediaStreamSource(stream).connect(an);
+  const buf = new Float32Array(an.fftSize);
+  const card = cardEl();
+  const meter = $(".meter", card), fill = $(".meter i", card), btn = $(".rec", card);
+  meter.classList.remove("hidden"); btn.classList.add("live"); btn.textContent = "■ Stop";
+  const line = keys[active];
+  rec = { mr, stream, ctx, line, timer: setTimeout(stopRecord, MAX_SEC * 1000) };
+  (function tick() {
+    if (!rec) return;
+    an.getFloatTimeDomainData(buf);
+    let p = 0; for (const v of buf) p = Math.max(p, Math.abs(v));
+    fill.style.width = Math.min(100, p * 140) + "%";
+    requestAnimationFrame(tick);
+  })();
+  mr.onstop = async () => {
+    stream.getTracks().forEach((t) => t.stop()); ctx.close();
+    try { setPending(line, await processAudio(await new Blob(chunks).arrayBuffer())); }
+    catch (e) { msg("Couldn't process the take: " + e.message, true); }
+  };
+  mr.start();
+  msg("Recording… speak now (stops by itself after " + MAX_SEC + " s)");
+}
+function stopRecord() {
+  if (!rec) return;
+  clearTimeout(rec.timer);
+  const r = rec; rec = null;
+  r.mr.stop();
+  const card = cardEl();
+  if (card) { $(".rec", card).classList.remove("live"); $(".rec", card).textContent = "● Record"; $(".meter", card).classList.add("hidden"); }
+}
+
+/** Decode any audio, then: mono, trim silence, level to -3 dB, 24 kHz, short fades, 16-bit WAV. */
+async function processAudio(arrayBuf) {
+  const dec = await new AudioContext().decodeAudioData(arrayBuf);
+  const n = dec.length, ch = dec.numberOfChannels;
+  let mono = new Float32Array(n);
+  for (let c = 0; c < ch; c++) { const d = dec.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / ch; }
+  // Trim using a short-window loudness so breaths/clicks don't count as speech.
+  const win = Math.round(dec.sampleRate * 0.02);
+  let peak = 0; for (const v of mono) peak = Math.max(peak, Math.abs(v));
+  if (peak < 0.02) throw new Error("almost silent: check the microphone");
+  const thr = Math.max(0.01, peak * 0.06);
+  const loud = (i) => { let s = 0; for (let k = i; k < Math.min(n, i + win); k++) s = Math.max(s, Math.abs(mono[k])); return s > thr; };
+  let a = 0; while (a < n && !loud(a)) a += win;
+  let z = n - win; while (z > a && !loud(z)) z -= win;
+  const pre = Math.round(dec.sampleRate * 0.06), post = Math.round(dec.sampleRate * 0.18);
+  mono = mono.slice(Math.max(0, a - pre), Math.min(n, z + win + post));
+  // Resample to 24 kHz.
+  const len = Math.ceil(mono.length * RATE / dec.sampleRate);
+  const off = new OfflineAudioContext(1, len, RATE);
+  const b = off.createBuffer(1, mono.length, dec.sampleRate); b.copyToChannel(mono, 0);
+  const src = off.createBufferSource(); src.buffer = b;
+  // Gentle high-pass removes rumble and mic handling noise.
+  const hp = off.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 80;
+  src.connect(hp).connect(off.destination); src.start();
+  const out = (await off.startRendering()).getChannelData(0);
+  let pk = 0; for (const v of out) pk = Math.max(pk, Math.abs(v));
+  const g = 0.708 / (pk || 1);                     // peak at -3 dB
+  const fi = Math.round(RATE * 0.008), fo = Math.round(RATE * 0.05);
+  for (let i = 0; i < out.length; i++) {
+    let s = out[i] * g;
+    if (i < fi) s *= i / fi;
+    if (i > out.length - fo) s *= (out.length - i) / fo;
+    out[i] = s;
+  }
+  return toWav(out, RATE);
+}
+function toWav(samples, rate) {
+  const b = new DataView(new ArrayBuffer(44 + samples.length * 2));
+  const w = (o, s) => [...s].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); b.setUint32(4, 36 + samples.length * 2, true); w(8, "WAVE"); w(12, "fmt ");
+  b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, rate, true);
+  b.setUint32(28, rate * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, "data");
+  b.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) b.setInt16(44 + i * 2, Math.max(-1, Math.min(1, samples[i])) * 32767, true);
+  return new Blob([b], { type: "audio/wav" });
+}
+
+function setPending(line, wav) {
+  clearPending();
+  pending = { line, wav, url: URL.createObjectURL(wav) };
+  const card = cardEl(); showPending(card);
+  new Audio(pending.url).play();
+  msg("Listen back. Keep it, or Redo.");
+}
+function showPending(card) { $(".pending", card)?.classList.remove("hidden"); }
+function clearPending() {
+  if (pending) URL.revokeObjectURL(pending.url);
+  pending = null;
+  document.querySelectorAll(".pending").forEach((p) => p.classList.add("hidden"));
+}
+async function keep() {
+  if (!pending) return;
+  const speaker = speakerEl.value.trim();
+  if (!speaker) { speakerEl.focus(); msg("Write your name first.", true); return; }
+  const line = pending.line;
+  const text = variantsFor(line)[sel[line] ?? 0] || "";
+  const q = new URLSearchParams({ lang, line, speaker, text });
+  const r = await fetch("/api/save?" + q, { method: "POST", body: pending.wav });
+  const j = await r.json();
+  if (!r.ok) { msg("Not saved: " + j.error, true); return; }
+  clearPending();
+  // Next variant of the same line, or the next line when all variants have a take.
+  const v = variantsFor(line);
+  const next = (sel[line] ?? 0) + 1;
+  await load();
+  if (next < v.length) { sel[line] = next; render(); }
+  else if (active < keys.length - 1) { active++; render(); markActive(); }
+  msg("Saved " + j.saved);
+}
+
+document.addEventListener("keydown", (e) => {
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+  if (e.code === "Space") { e.preventDefault(); toggleRecord(); }
+  else if (e.key === "Enter") { e.preventDefault(); keep(); }
+  else if (e.key === "Backspace") { e.preventDefault(); clearPending(); msg(""); }
+  else if (e.key === "ArrowDown" && active < keys.length - 1) { e.preventDefault(); active++; markActive(); }
+  else if (e.key === "ArrowUp" && active > 0) { e.preventDefault(); active--; markActive(); }
+});
+
+// ---------- Cutting an ElevenLabs part into clips ----------
+let script = null;      // { bn: [[{line,text}]], en: [...] }
+let cut = null;         // { lang, part, pieces: [{line,text,wav,url,sec}] }
+const elVoice = $("#elVoice");
+elVoice.value = localStorage.getItem("vs.elVoice") || "";
+elVoice.addEventListener("input", () => localStorage.setItem("vs.elVoice", elVoice.value.trim()));
+const elMsg = (t, err) => { $("#elMsg").textContent = t; $("#elMsg").classList.toggle("err", !!err); };
+
+async function loadScript() {
+  const r = await fetch("/api/script");
+  if (!r.ok) { elMsg("Run: node scripts/voice-script.js", true); return; }
+  script = await r.json();
+  fillParts();
+}
+function fillParts() {
+  const sel = $("#elPart");
+  sel.innerHTML = (script?.[lang] || []).map((p, i) => `<option value="${i}">${lang}-${i + 1}.mp3 · ${p.length} lines</option>`).join("");
+}
+document.querySelectorAll("#langs button").forEach((b) => b.addEventListener("click", () => { fillParts(); clearCut(); }));
+
+/**
+ * Split into one piece per expected line. Candidate cuts are pauses of 150 ms or more;
+ * the chosen ones best fit each line's expected length (from its text), preferring
+ * longer pauses. Plain "longest pauses" fails when a line has a dramatic pause inside.
+ */
+function findPieces(mono, sr, expected) {
+  const n = expected.length;
+  const fr = Math.round(sr * 0.01);
+  const rms = [];
+  for (let i = 0; i < mono.length; i += fr) {
+    let s = 0, k = 0;
+    for (let j = i; j < Math.min(mono.length, i + fr); j++, k++) s += mono[j] * mono[j];
+    rms.push(Math.sqrt(s / Math.max(1, k)));
+  }
+  const max = Math.max(...rms);
+  const thr = Math.max(0.003, max * 0.05);
+  const loud = rms.map((v) => v > thr);
+  const first = loud.indexOf(true), last = loud.lastIndexOf(true);
+  if (first < 0) throw new Error("the file is silent");
+  const gaps = [];
+  for (let i = first; i <= last; ) {
+    if (loud[i]) { i++; continue; }
+    let j = i; while (j <= last && !loud[j]) j++;
+    if (j - i >= 15) gaps.push({ at: i, len: j - i });   // pauses of 150 ms or more
+    i = j;
+  }
+  if (gaps.length < n - 1) throw new Error(`found ${gaps.length + 1} pieces but this part has ${n} lines: a line may be missing or two ran together. Regenerate the part.`);
+  const cuts = chooseCuts(gaps, first, last + 1, expected);
+  const bounds = [first * fr, ...cuts.map((g) => Math.round((g.at + g.len / 2) * fr)), Math.min(mono.length, (last + 1) * fr)];
+  const extra = gaps.length - (n - 1);
+  return { pieces: bounds.slice(0, -1).map((a, i) => mono.slice(a, bounds[i + 1])), extra };
+}
+
+/** Dynamic programming over the candidate pauses (positions in 10 ms frames). */
+function chooseCuts(gaps, start, end, expected) {
+  const n = expected.length, m = gaps.length;
+  const PER_LINE = 35;                                    // frames of breath/attack per line
+  const extra = expected.map((c) => (/laugh/i.test(c.say || "") ? 70 : 0));
+  const chars = expected.reduce((a, c) => a + c.text.length, 0);
+  const rate = Math.max(1, end - start - n * PER_LINE - extra.reduce((a, b) => a + b, 0)) / chars;
+  const want = expected.map((c, i) => c.text.length * rate + PER_LINE + extra[i]);
+  const med = [...gaps].map((g) => g.len).sort((a, b) => a - b)[Math.floor(m / 2)];
+  const mid = (g) => g.at + g.len / 2;
+  const pieceCost = (a, b, i) => ((b - a - want[i]) / want[i]) ** 2;
+  const gapCost = (g) => 0.15 * (med / g.len);
+  // best[j][i]: cost with cut j (0-based) at gap i
+  const best = Array.from({ length: n - 1 }, () => new Array(m).fill(Infinity));
+  const from = Array.from({ length: n - 1 }, () => new Array(m).fill(-1));
+  for (let i = 0; i < m; i++) best[0][i] = pieceCost(start, mid(gaps[i]), 0) + gapCost(gaps[i]);
+  for (let j = 1; j < n - 1; j++)
+    for (let i = j; i < m; i++)
+      for (let p = j - 1; p < i; p++) {
+        const c = best[j - 1][p] + pieceCost(mid(gaps[p]), mid(gaps[i]), j) + gapCost(gaps[i]);
+        if (c < best[j][i]) { best[j][i] = c; from[j][i] = p; }
+      }
+  let bi = -1, bc = Infinity;
+  for (let i = n - 2; i < m; i++) {
+    const c = best[n - 2][i] + pieceCost(mid(gaps[i]), end, n - 1);
+    if (c < bc) { bc = c; bi = i; }
+  }
+  const out = [];
+  for (let j = n - 2, i = bi; j >= 0; i = from[j][i], j--) out.unshift(gaps[i]);
+  return out;
+}
+
+$("#elFile").onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f || !script) return;
+  const part = Number($("#elPart").value);
+  const expected = script[lang][part];
+  elMsg("Cutting…");
+  try {
+    const dec = await new AudioContext().decodeAudioData(await f.arrayBuffer());
+    const n = dec.length, ch = dec.numberOfChannels, mono = new Float32Array(n);
+    for (let c = 0; c < ch; c++) { const d = dec.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / ch; }
+    const { pieces, extra } = findPieces(mono, dec.sampleRate, expected);
+    clearCut();
+    cut = { lang, part, pieces: [] };
+    for (let i = 0; i < pieces.length; i++) {
+      const wav = await processAudio(await toWav(pieces[i], dec.sampleRate).arrayBuffer());
+      cut.pieces.push({ ...expected[i], wav, url: URL.createObjectURL(wav), sec: (wav.size - 44) / 2 / RATE });
+    }
+    renderCut();
+    elMsg(`${pieces.length} pieces from ${f.name}. Play each one and untick any that is wrong.` + (extra > 0 ? ` (${extra} shorter pauses inside lines were kept.)` : ""));
+  } catch (err) { elMsg(err.message, true); }
+};
+function renderCut() {
+  const labels = (line) => (LABELS[line] || [line, line])[lang === "bn" ? 1 : 0];
+  $("#elRows").innerHTML = cut.pieces.map((p, i) => `
+    <div class="seg-row"><span class="i">${i + 1}</span><button class="btn" data-p="${i}" style="padding:4px 8px">▶</button>
+    <span><div class="t">${esc(p.text)}</div><div class="l">${esc(labels(p.line))}</div></span>
+    <span class="d">${p.sec.toFixed(1)} s</span><input type="checkbox" data-k="${i}" checked /></div>`).join("");
+  $("#elRows").querySelectorAll("[data-p]").forEach((b) => (b.onclick = () => new Audio(cut.pieces[b.dataset.p].url).play()));
+  $("#elSaveRow").classList.remove("hidden");
+}
+function clearCut() {
+  cut?.pieces.forEach((p) => URL.revokeObjectURL(p.url));
+  cut = null; $("#elRows").innerHTML = ""; $("#elSaveRow").classList.add("hidden");
+}
+$("#elClear").onclick = () => { clearCut(); elMsg(""); };
+$("#elSave").onclick = async () => {
+  if (!cut) return;
+  const voice = elVoice.value.trim();
+  if (!voice) { elVoice.focus(); elMsg("Write the ElevenLabs voice name first.", true); return; }
+  const keep = [...$("#elRows").querySelectorAll("[data-k]")].filter((c) => c.checked).map((c) => cut.pieces[c.dataset.k]);
+  let saved = 0;
+  for (const p of keep) {
+    const q = new URLSearchParams({ lang: cut.lang, line: p.line, speaker: voice, text: p.text, source: "elevenlabs", build: "0" });
+    const r = await fetch("/api/save?" + q, { method: "POST", body: p.wav });
+    if (r.ok) saved++; else { elMsg("Stopped: " + (await r.json()).error, true); break; }
+  }
+  const b = await (await fetch("/api/rebuild", { method: "POST" })).json();
+  clearCut(); await load();
+  elMsg(`Saved ${saved} clips. ${b.build}`);
+};
+
+load();
+loadScript();
+</script>
+</body>
+</html>

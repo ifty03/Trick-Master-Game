@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -8,6 +8,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as Haptics from "expo-haptics";
 import Constants from "expo-constants";
 import { useVoiceSettings } from "@/lib/voiceHelper";
+import { HAS_MUSIC } from "@/lib/music";
 import { bidHintsPref, musicPref, phoneVoicePref, reduceMotionPref, soundEffectsPref, tutorialDonePref, usePref } from "@/lib/prefs";
 import { useLang, useT } from "@/lib/i18n";
 import { playSound } from "@/lib/sound";
@@ -31,6 +32,8 @@ import {
 } from "@/components/royal";
 import { colors, palette, radius, space } from "@/theme/tokens";
 import { unregisterPush } from "@/lib/push";
+import { BlockedSheet } from "@/components/BlockedSheet";
+import { LEGAL_UPDATED, PRIVACY, PRIVACY_URL, SUPPORT_EMAIL, TERMS, TERMS_URL, type LegalSection } from "@/lib/legal";
 
 export default function SettingsScreen() {
   const t = useT();
@@ -67,12 +70,8 @@ export default function SettingsScreen() {
   };
 
   const handlePickAvatar = async () => {
-    const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permissionResult.granted) {
-      showAlert("error", t("Permission denied", "অনুমতি নেই"), t("We need access to your photos to upload a profile picture.", "প্রোফাইল ছবির জন্য তোমার ছবিগুলো দেখার অনুমতি লাগবে।"));
-      return;
-    }
-
+    // The system photo picker needs no photo-library permission: the player only
+    // shares the one picture they choose.
     const pickerResult = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
@@ -123,6 +122,7 @@ export default function SettingsScreen() {
   const [rulesVisible, setRulesVisible] = useState(false);
   const [termsVisible, setTermsVisible] = useState(false);
   const [privacyVisible, setPrivacyVisible] = useState(false);
+  const [blockedVisible, setBlockedVisible] = useState(false);
   const [deleteVisible, setDeleteVisible] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -239,28 +239,32 @@ export default function SettingsScreen() {
               <Row
                 icon="musical-notes-outline"
                 label={t("Sound effects", "সাউন্ড")}
-                sub={t("Tabla, cards, coins and bells", "তবলা, তাস, পয়সা আর ঘণ্টা")}
+                sub={t("Cards, chips and table sounds", "কার্ড, চিপস আর টেবিলের শব্দ")}
                 right={<Toggle value={soundFx} onChange={handleToggleSounds} />}
               />
-              <View style={styles.divider} />
-              <Row
-                icon="headset-outline"
-                label={t("Background music", "পেছনের সুর")}
-                sub={t("Soft tabla and sitar while you play", "খেলার সময় হালকা তবলা আর সেতার")}
-                right={<Toggle value={music} onChange={setMusic} />}
-              />
+              {HAS_MUSIC && (
+                <>
+                  <View style={styles.divider} />
+                  <Row
+                    icon="headset-outline"
+                    label={t("Background music", "পেছনের সুর")}
+                    sub={t("Soft music while you play", "খেলার সময় হালকা সুর")}
+                    right={<Toggle value={music} onChange={setMusic} />}
+                  />
+                </>
+              )}
               <View style={styles.divider} />
               <Row
                 icon="mic-outline"
-                label={t("Bengali announcer", "বাংলা ধারাভাষ্য")}
-                sub={t("Calls your turn, big bids and tricks", "তোমার পালা, বড় ডাক আর হাত জেতা বলে দেয়")}
+                label={t("Announcer", "ধারাভাষ্য")}
+                sub={t("Calls your turn, big bids and tricks, in your app language", "তোমার পালা, বড় ডাক আর হাত জেতা বলে দেয়, অ্যাপের ভাষায়")}
                 right={<Toggle value={!isMuted} onChange={handleToggleVoice} />}
               />
               <View style={styles.divider} />
               <Row
                 icon="phone-portrait-outline"
                 label={t("Phone voice", "ফোনের কণ্ঠ")}
-                sub={t("Read lines aloud when there's no recording", "রেকর্ডিং না থাকলে ফোনের কণ্ঠে বলবে")}
+                sub={t("Use the phone's robotic voice when a line has no recording", "রেকর্ডিং না থাকলে ফোনের যান্ত্রিক কণ্ঠে বলবে")}
                 right={<Toggle value={phoneVoice} onChange={setPhoneVoice} />}
               />
               <View style={styles.divider} />
@@ -304,6 +308,13 @@ export default function SettingsScreen() {
           <Rise delay={240} style={styles.section}>
             <Caps style={styles.sectionLabel}>{t("Account", "অ্যাকাউন্ট")}</Caps>
             <GlassPanel radius={radius.xl}>
+              <Row
+                icon="ban-outline"
+                label={t("Blocked players", "ব্লক করা খেলোয়াড়")}
+                sub={t("Their tables and invites are hidden", "তাদের টেবিল ও আমন্ত্রণ লুকানো থাকে")}
+                onPress={() => setBlockedVisible(true)}
+              />
+              <View style={styles.divider} />
               <Row icon="log-out-outline" label={t("Sign out", "সাইন আউট")} onPress={handleLogout} />
               <View style={styles.divider} />
               <Row
@@ -329,16 +340,16 @@ export default function SettingsScreen() {
         title={t("How to play", "কীভাবে খেলবে")}
       >
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.doc}>
-          <DocSection title={t("The deck", "তাস")}>
+          <DocSection title={t("The deck", "কার্ড")}>
             {t(
               "Every card is a number in steps of 5 (5, 10, 15 …). There are no suits: the higher number is always stronger.",
-              "প্রতিটা তাস ৫-এর ঘরের একটা সংখ্যা (৫, ১০, ১৫ …)। কোনো রং নেই: বড় সংখ্যাই সবসময় জোরালো।",
+              "প্রতিটা কার্ড ৫-এর ঘরের একটা সংখ্যা (৫, ১০, ১৫ …)। কোনো রং নেই: বড় সংখ্যাই সবসময় জোরালো।",
             )}
           </DocSection>
           <DocSection title={t("1 · Deal", "১ · বাটা")}>
             {t(
               "The dealer shuffles and deals everyone the same number of cards. The dealer moves one seat each round.",
-              "যে বাটে সে তাস মিশিয়ে সবাইকে সমান তাস দেয়। প্রতি রাউন্ডে বাটার পালা এক আসন সরে।",
+              "যে বাটে সে কার্ড মিশিয়ে সবাইকে সমান কার্ড দেয়। প্রতি রাউন্ডে বাটার পালা এক আসন সরে।",
             )}
           </DocSection>
           <DocSection title={t("2 · Bid", "২ · ডাক")}>
@@ -350,7 +361,7 @@ export default function SettingsScreen() {
           <DocSection title={t("3 · Play", "৩ · খেলা")}>
             {t(
               "The player after the dealer leads. Everyone plays one card; the highest card wins the trick and its winner collects the sum of all cards in it, then leads the next trick.",
-              "বাটার পরের জন প্রথম তাস দেয়। সবাই একটা করে তাস দেয়; সবচেয়ে বড় তাস হাত জেতে, জয়ী ওই হাতের সব তাসের যোগফল পায় আর পরের হাত শুরু করে।",
+              "বাটার পরের জন প্রথম কার্ড দেয়। সবাই একটা করে কার্ড দেয়; সবচেয়ে বড় কার্ড হাত জেতে, জয়ী ওই হাতের সব কার্ডের যোগফল পায় আর পরের হাত শুরু করে।",
             )}
           </DocSection>
           <DocSection title={t("4 · Score", "৪ · স্কোর")}>
@@ -380,35 +391,25 @@ export default function SettingsScreen() {
         </ScrollView>
       </Sheet>
 
-      <Sheet visible={termsVisible} onClose={() => setTermsVisible(false)} eyebrow="Last updated June 2026" title="Terms & conditions">
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.doc}>
-          <RText color={palette.textSoft}>
-            Welcome to Trick Master. By creating an account and playing multiplayer matches, you agree to these terms.
-          </RText>
-          <DocSection title="Account security">
-            Accounts are managed through Clerk authentication. Keep your sign-in details private. Abuse, hacking or attempts to disrupt the
-            service lead to immediate account termination.
-          </DocSection>
-          <DocSection title="Limitation of liability">
-            The game is provided as-is and as-available. We are not liable for network latency, server downtime, disconnections or lost
-            game statistics.
-          </DocSection>
-        </ScrollView>
-      </Sheet>
+      <LegalSheet
+        visible={termsVisible}
+        onClose={() => setTermsVisible(false)}
+        title={t("Terms & conditions", "শর্তাবলি")}
+        intro={t("By creating an account and playing, you agree to these terms.", "অ্যাকাউন্ট খুলে খেললে তুমি এই শর্তগুলো মেনে নিচ্ছ।")}
+        sections={TERMS}
+        url={TERMS_URL}
+      />
 
-      <Sheet visible={privacyVisible} onClose={() => setPrivacyVisible(false)} eyebrow="Last updated June 2026" title="Privacy policy">
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.doc}>
-          <RText color={palette.textSoft}>Your privacy matters. This policy describes what we collect and how we protect it.</RText>
-          <DocSection title="What we collect">
-            We sync your email address and username from Clerk to create your profile and show standings. This data is used only to run
-            matches and display results.
-          </DocSection>
-          <DocSection title="Third-party services">
-            We do not sell, trade or share profile data. Authentication (Clerk) and the database (MongoDB Atlas) handle data under their own
-            compliance policies.
-          </DocSection>
-        </ScrollView>
-      </Sheet>
+      <BlockedSheet visible={blockedVisible} onClose={() => setBlockedVisible(false)} />
+
+      <LegalSheet
+        visible={privacyVisible}
+        onClose={() => setPrivacyVisible(false)}
+        title={t("Privacy policy", "গোপনীয়তা নীতি")}
+        intro={t("What Trick Master collects, why, and what you can do about it.", "Trick Master কী তথ্য রাখে, কেন রাখে, আর তুমি কী করতে পারো।")}
+        sections={PRIVACY}
+        url={PRIVACY_URL}
+      />
 
       <Dialog
         visible={deleteVisible}
@@ -490,6 +491,45 @@ function Row({
     >
       {content}
     </Pressable>
+  );
+}
+
+/** Terms or privacy policy, in the app's language, with a link to the web copy. */
+function LegalSheet({
+  visible,
+  onClose,
+  title,
+  intro,
+  sections,
+  url,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  title: string;
+  intro: string;
+  sections: LegalSection[];
+  url: string;
+}) {
+  const t = useT();
+  const [lang] = useLang();
+  const i = lang === "bn" ? 1 : 0;
+  return (
+    <Sheet visible={visible} onClose={onClose} eyebrow={lang === "bn" ? LEGAL_UPDATED.bn : LEGAL_UPDATED.en} title={title}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.doc}>
+        <RText color={palette.textSoft}>{intro}</RText>
+        {sections.map((sec) => (
+          <DocSection key={sec.title[0]} title={sec.title[i]}>
+            {sec.body[i]}
+          </DocSection>
+        ))}
+        {!!SUPPORT_EMAIL && (
+          <DocSection title={t("Contact", "যোগাযোগ")}>
+            {t(`Questions or requests: ${SUPPORT_EMAIL}`, `প্রশ্ন বা অনুরোধ: ${SUPPORT_EMAIL}`)}
+          </DocSection>
+        )}
+        <RoyalButton label={t("Read on the web", "ওয়েবে পড়ো")} variant="glass" onPress={() => Linking.openURL(url).catch(() => {})} />
+      </ScrollView>
+    </Sheet>
   );
 }
 

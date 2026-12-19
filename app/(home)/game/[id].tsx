@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   View,
   Pressable,
@@ -59,6 +59,7 @@ import {
   WaxSeal,
 } from "@/components/royal";
 import { colors, fonts, gradients, palette, radius, shadow, space } from "@/theme/tokens";
+import { isBotUser, SafetySheet, type SafetyTarget } from "@/components/SafetySheet";
 
 const SCREEN_W = Dimensions.get("window").width;
 // Fallback turn window if the server didn't send turn_deadline (older server).
@@ -96,6 +97,13 @@ function HandCards({
   const scrollX = useRef(new Animated.Value(0)).current;
   const centerIndexRef = useRef(0);
   const centeredRef = useRef(false);
+  const scrollRef = useRef<any>(null);
+  // Only a swipe by the player gives the "next card" tick, not a hand change.
+  const draggingRef = useRef(false);
+  // Where a new hand starts (its middle card). Changes only when a hand is dealt,
+  // so playing a card never moves the scroll position.
+  const [startOffset, setStartOffset] = useState(() => Math.floor(hand.length / 2) * ITEM_W);
+  const contentOffset = useMemo(() => ({ x: startOffset, y: 0 }), [startOffset]);
 
   // Focus the MIDDLE card when a new hand is dealt
   const midIndex = Math.floor(hand.length / 2);
@@ -104,11 +112,19 @@ function HandCards({
 
   useEffect(() => {
     if (hand.length > 0 && !centeredRef.current) {
+      // New hand dealt: start on the middle card.
       scrollX.setValue(midOffset);
+      setStartOffset(midOffset);
+      scrollRef.current?.scrollTo?.({ x: midOffset, animated: false });
       centerIndexRef.current = midIndex;
       centeredRef.current = true;
     } else if (hand.length === 0) {
       centeredRef.current = false;
+    } else if (centerIndexRef.current > hand.length - 1) {
+      // A card was played from the end: stay on the new last card, without a jump.
+      const last = hand.length - 1;
+      centerIndexRef.current = last;
+      scrollRef.current?.scrollTo?.({ x: last * ITEM_W, animated: true });
     }
   }, [hand.length, midOffset, midIndex, scrollX]);
 
@@ -116,7 +132,7 @@ function HandCards({
     return (
       <View style={styles.handEmptyWrap}>
         <RText variant="bodySmall" color={palette.textMuted}>
-          {t("No cards left in your hand", "হাতে আর তাস নেই")}
+          {t("No cards left in your hand", "হাতে আর কার্ড নেই")}
         </RText>
       </View>
     );
@@ -124,13 +140,16 @@ function HandCards({
 
   return (
     <Animated.ScrollView
+      ref={scrollRef}
       horizontal
       showsHorizontalScrollIndicator={false}
       snapToInterval={ITEM_W}
       decelerationRate="fast"
       disableIntervalMomentum
       scrollEventThrottle={16}
-      contentOffset={{ x: midOffset, y: 0 }}
+      contentOffset={contentOffset}
+      onScrollBeginDrag={() => (draggingRef.current = true)}
+      onMomentumScrollEnd={() => (draggingRef.current = false)}
       style={{ opacity: playable ? 1 : 0.55 }}
       contentContainerStyle={{ paddingHorizontal: SIDE_PAD, paddingTop: 30, paddingBottom: 14 }}
       onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], {
@@ -139,7 +158,7 @@ function HandCards({
           const idx = Math.round(e.nativeEvent.contentOffset.x / ITEM_W);
           if (idx !== centerIndexRef.current) {
             centerIndexRef.current = idx;
-            Haptics.selectionAsync().catch(() => {});
+            if (draggingRef.current) Haptics.selectionAsync().catch(() => {});
           }
         },
       })}
@@ -153,8 +172,10 @@ function HandCards({
         const opacity = scrollX.interpolate({ inputRange, outputRange: [0.6, 0.75, 0.92, 1, 0.92, 0.75, 0.6], extrapolate: "clamp" });
 
         return (
-          <Animated.View key={`${card}-${i}`} style={[styles.carouselItem, { opacity, transform: [{ translateY }, { rotate }, { scale }] }]}>
-            <Reanimated.View entering={FadeInDown.delay(i * 55).springify().damping(14)}>
+          // Keyed by the card alone (each value is unique): playing a card must not
+          // rebuild, and re-animate, every card after it.
+          <Animated.View key={card} style={[styles.carouselItem, { opacity, transform: [{ translateY }, { rotate }, { scale }] }]}>
+            <Reanimated.View entering={FadeInDown.delay(i * 40).duration(240)}>
               <Pressable
                 onPress={() => playable && onPlayCard?.(card)}
                 disabled={!playable || playingCard}
@@ -253,7 +274,10 @@ export default function GameScreen() {
   const [players, setPlayers] = useState<RoomPlayer[]>([]);
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [loading, setLoading] = useState(true);
+  // Set when the game can't be shown: it ended, you are not in it, or it won't load.
+  const [gone, setGone] = useState<null | "ended" | "missing" | "failed">(null);
   const [scoreModalVisible, setScoreModalVisible] = useState(false);
+  const [safety, setSafety] = useState<SafetyTarget | null>(null);
   const [completedWinnerId, setCompletedWinnerId] = useState<string | null>(null);
   const [isTrickTransitioning, setIsTrickTransitioning] = useState(false);
   const [bidInput, setBidInput] = useState("");
@@ -348,11 +372,17 @@ export default function GameScreen() {
           const lastPlayerSeat = prevState.current_turn_seat;
           const lastPlayer = players.find((p) => p.seat_order === lastPlayerSeat);
 
+          // The server sends the finished trick (other players' hands are private).
+          const finished = nextState.last_trick ?? [];
           let playedCard = 0;
           if (lastPlayer) {
-            const prevHand = prevState.hands[lastPlayer.clerk_user_id] || [];
-            const nextHand = nextState.hands[lastPlayer.clerk_user_id] || [];
-            playedCard = prevHand.find((c) => !nextHand.includes(c)) || 0;
+            playedCard = finished.find((c) => c.clerk_user_id === lastPlayer.clerk_user_id)?.card ?? 0;
+            if (!playedCard) {
+              // Your own card (or an older server that still sends every hand).
+              const prevHand = prevState.hands[lastPlayer.clerk_user_id] || [];
+              const nextHand = nextState.hands[lastPlayer.clerk_user_id] || [];
+              playedCard = prevHand.find((c) => !nextHand.includes(c)) || 0;
+            }
           }
 
           if (lastPlayer && playedCard > 0) {
@@ -404,10 +434,17 @@ export default function GameScreen() {
   }, [players, id, router]);
 
   const handleSetGameState = useCallback((nextState: GameState) => {
+    // Ignore another table's update, and any update older than the one on screen
+    // (a slow reply to your own move can arrive after a newer live update).
+    if (nextState.room_id && id && nextState.room_id !== id) return;
+    if (typeof nextState.rev === "number") {
+      if (lastRevRef.current !== null && nextState.rev < lastRevRef.current) return;
+      lastRevRef.current = nextState.rev;
+    }
     lastUpdateRef.current = Date.now();
     setShowStaleBanner(false);
     updateGameStateWithTrickDelay(nextState);
-  }, [updateGameStateWithTrickDelay]);
+  }, [updateGameStateWithTrickDelay, id]);
 
   const fetchGame = useCallback(async () => {
     if (!id) return false;
@@ -419,6 +456,10 @@ export default function GameScreen() {
 
       setRoom(roomData.room);
       setPlayers(gameData.players);
+      if (roomData.room.status === "finished" && !gameData.game_state) {
+        setGone("ended");
+        return true;
+      }
       if (gameData.game_state) {
         handleSetGameState(gameData.game_state);
         return true;
@@ -426,6 +467,11 @@ export default function GameScreen() {
       return false;
     } catch (e) {
       console.error("fetchGame error:", e);
+      // The table is gone or you aren't at it: stop retrying.
+      if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
+        setGone("missing");
+        return true;
+      }
       return false;
     } finally {
       setLoading(false);
@@ -443,13 +489,20 @@ export default function GameScreen() {
   }, [fetchGame]);
 
   useEffect(() => {
-    if (loading || gameState || !id) return;
+    if (loading || gameState || gone || !id) return;
+    let tries = 0;
     const interval = setInterval(async () => {
       const found = await fetchGame();
+      tries += 1;
       if (found) clearInterval(interval);
+      else if (tries >= 12) {
+        // About 18 seconds without a game: say so instead of spinning forever.
+        clearInterval(interval);
+        setGone("failed");
+      }
     }, 1500);
     return () => clearInterval(interval);
-  }, [loading, gameState, id, fetchGame]);
+  }, [loading, gameState, gone, id, fetchGame]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (nextAppState) => {
@@ -515,6 +568,7 @@ export default function GameScreen() {
   const nextStateQueueRef = useRef<GameState[]>([]);
   const isTrickAnimatingRef = useRef(false);
   const lastUpdateRef = useRef<number>(Date.now());
+  const lastRevRef = useRef<number | null>(null);
   const staleTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
@@ -583,11 +637,14 @@ export default function GameScreen() {
       handleSetGameState(gs);
     },
     onRoomPlayers: (payload) => {
-      setPlayers(payload as RoomPlayer[]);
+      const list = payload as RoomPlayer[];
+      if (list[0]?.room_id && list[0].room_id !== id) return; // another table
+      setPlayers(list);
     },
     onRoomUpdate: (payload) => {
       // The host role moves to another player if the host quits or stays away.
-      const p = payload as { creator_id?: string; roast_mode?: boolean };
+      const p = payload as { room_id?: string; creator_id?: string; roast_mode?: boolean };
+      if (p?.room_id && p.room_id !== id) return; // another table
       if (p?.creator_id) setRoom((prev) => (prev ? { ...prev, creator_id: p.creator_id! } : prev));
       if (typeof p?.roast_mode === "boolean") setRoom((prev) => (prev ? { ...prev, roast_mode: p.roast_mode } : prev));
     },
@@ -672,7 +729,7 @@ export default function GameScreen() {
       handleSetGameState(data.game_state);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     } catch (e) {
-      Alert.alert(t("Error", "সমস্যা"), e instanceof ApiError ? e.message : t("Failed to shuffle cards", "তাস বাটা গেল না"));
+      Alert.alert(t("Error", "সমস্যা"), e instanceof ApiError ? e.message : t("Failed to shuffle cards", "কার্ড বাটা গেল না"));
     } finally {
       setBeginningBidding(false);
     }
@@ -776,6 +833,45 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
   };
 
+  if (gone && !gameState) {
+    const ended = gone === "ended";
+    return (
+      <RoyalBackground style={{ alignItems: "center", justifyContent: "center", gap: space.lg, padding: space.xxl }}>
+        <Medallion size={86} icon={ended ? "flag-outline" : "cloud-offline-outline"} spin={false} />
+        <RText variant="heading" align="center">
+          {ended
+            ? t("This game has ended", "এই খেলা শেষ হয়ে গেছে")
+            : gone === "missing"
+              ? t("This game isn't available", "এই খেলাটা আর নেই")
+              : t("Couldn't load this game", "খেলাটা আনা গেল না")}
+        </RText>
+        <RText variant="bodySmall" color={palette.textMuted} align="center">
+          {ended
+            ? t("Games close after 30 minutes without a move.", "৩০ মিনিট কোনো চাল না হলে খেলা বন্ধ হয়ে যায়।")
+            : gone === "missing"
+              ? t("It was closed, or you're no longer at this table.", "খেলাটা বন্ধ হয়ে গেছে, বা তুমি আর এই টেবিলে নেই।")
+              : t("Check your connection and try again.", "সংযোগ দেখে আবার চেষ্টা করো।")}
+        </RText>
+        {ended && (
+          <RoyalButton label={t("See results", "ফলাফল দেখো")} variant="ghost" onPress={() => router.replace(`/(home)/leaderboard/${id}` as never)} style={{ alignSelf: "stretch" }} />
+        )}
+        {gone === "failed" && (
+          <RoyalButton
+            label={t("Try again", "আবার চেষ্টা করো")}
+            variant="ghost"
+            onPress={() => {
+              setGone(null);
+              setLoading(true);
+              fetchGame();
+            }}
+            style={{ alignSelf: "stretch" }}
+          />
+        )}
+        <RoyalButton label={t("Back to lobby", "লবিতে ফেরো")} onPress={() => router.replace("/(home)/lobby")} style={{ alignSelf: "stretch" }} />
+      </RoyalBackground>
+    );
+  }
+
   if (loading || !isSocketReady || !gameState) {
     return (
       <RoyalBackground style={{ alignItems: "center", justifyContent: "center", gap: space.lg }}>
@@ -808,8 +904,8 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   const getStatusText = () => {
     if (gameState.phase === "dealing") {
       return isDealer
-        ? t("You're the dealer. Shuffle and deal.", "তুমি ডিলার। তাস বেটে দাও।")
-        : t(`${dealerPlayer?.username ?? "The dealer"} is shuffling…`, `${dealerPlayer?.username ?? "ডিলার"} তাস বাটছে…`);
+        ? t("You're the dealer. Shuffle and deal.", "তুমি ডিলার। কার্ড বেটে দাও।")
+        : t(`${dealerPlayer?.username ?? "The dealer"} is shuffling…`, `${dealerPlayer?.username ?? "ডিলার"} কার্ড বাটছে…`);
     }
     if (gameState.phase === "bidding") {
       if (isMyTurn && !hasBid) return t("Your bid. How much will you collect?", "তোমার ডাক। কত তুলবে?");
@@ -988,13 +1084,13 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                 icon={<Ionicons name="shuffle" size={17} color={colors.textOnGold} />}
               />
             ) : (
-              <WaitingLine text={t(`Waiting for ${dealerPlayer?.username ?? "the dealer"} to deal`, `${dealerPlayer?.username ?? "ডিলার"} তাস বাটার অপেক্ষা`)} />
+              <WaitingLine text={t(`Waiting for ${dealerPlayer?.username ?? "the dealer"} to deal`, `${dealerPlayer?.username ?? "ডিলার"} কার্ড বাটার অপেক্ষা`)} />
             )}
           </View>
         )}
 
         {gameState.phase === "bidding" && isMyTurn && !hasBid && (
-          <Reanimated.View entering={SlideInDown.springify().damping(18)} style={[styles.actionPanel, styles.bidPanel, actionPad]}>
+          <Reanimated.View entering={SlideInDown.duration(300)} style={[styles.actionPanel, styles.bidPanel, actionPad]}>
             <View style={styles.bidRow}>
               <BidNudge label="−5" onPress={() => setBidInput(String(Math.max(0, (parseInt(bidInput, 10) || 0) - 5)))} />
               <View style={styles.bidField}>
@@ -1018,7 +1114,7 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                 <RText variant="bodySmall" color={palette.textMuted} style={{ flex: 1 }} numberOfLines={2}>
                   {t(
                     `Your hand: about ${hint.expected} points${hint.sureWinners ? ` · ${hint.sureWinners} strong card${hint.sureWinners === 1 ? "" : "s"}` : ""}`,
-                    `তোমার হাত: প্রায় ${hint.expected} পয়েন্ট${hint.sureWinners ? ` · ${hint.sureWinners}টা জোরালো তাস` : ""}`,
+                    `তোমার হাত: প্রায় ${hint.expected} পয়েন্ট${hint.sureWinners ? ` · ${hint.sureWinners}টা জোরালো কার্ড` : ""}`,
                   )}
                 </RText>
                 <HintChip label={t(`Safe ${hint.safe}`, `নিরাপদ ${hint.safe}`)} onPress={() => setBidInput(String(hint.safe))} />
@@ -1070,7 +1166,7 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         {gameState.phase === "playing" && isMyTurn && !isTrickTransitioning && (
           <View style={[styles.actionPanel, actionPad]}>
             <GoldText variant="label" align="center" style={{ fontSize: 13 }}>
-              {t("Your turn · tap a card to play", "তোমার পালা · একটা তাস ছোঁও")}
+              {t("Your turn · tap a card to play", "তোমার পালা · একটা কার্ড ছোঁও")}
             </GoldText>
           </View>
         )}
@@ -1078,7 +1174,7 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         {/* Round results */}
         {gameState.phase === "scoring" && (
           <Reanimated.View entering={FadeIn.duration(300)} style={[StyleSheet.absoluteFill, styles.scrim]}>
-            <Reanimated.View entering={SlideInDown.springify().damping(18)} style={[styles.results, { paddingBottom: insets.bottom + space.lg }]}>
+            <Reanimated.View entering={SlideInDown.duration(300)} style={[styles.results, { paddingBottom: insets.bottom + space.lg }]}>
               <LinearGradient colors={[...gradients.sheet.colors]} style={StyleSheet.absoluteFill} />
               <View style={styles.resultsEdge} pointerEvents="none" />
               <View style={{ alignItems: "center", gap: 2 }}>
@@ -1205,16 +1301,29 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                   </RText>
                   <Avatar name={p.username} uri={p.avatar_url} size={34} status={p.status && p.status !== "online" ? p.status : undefined} />
                   <RText variant="label" style={{ flex: 1 }} numberOfLines={1} color={isMe ? palette.gold200 : colors.text}>
-                    {isMe ? "You" : p.username}
+                    {isMe ? t("You", "তুমি") : p.username}
                   </RText>
                   <RText variant="number" color={score < 0 ? colors.danger : palette.gold200}>
                     {score.toLocaleString()}
                   </RText>
+                  {!isMe && !isBotUser(p.clerk_user_id) && (
+                    <IconButton
+                      icon="flag-outline"
+                      size={30}
+                      label={t(`Report or block ${p.username}`, `${p.username}-কে রিপোর্ট বা ব্লক করো`)}
+                      onPress={() => {
+                        setScoreModalVisible(false);
+                        setSafety({ person: { id: p.clerk_user_id, name: p.username }, room: room ? { id: room.id, name: room.name } : undefined });
+                      }}
+                    />
+                  )}
                 </View>
               );
             })}
         </ScrollView>
       </Sheet>
+
+      <SafetySheet target={safety} onClose={() => setSafety(null)} />
 
       {/* Host table controls (long-press a seat) */}
       <Sheet visible={!!hostMenuPlayer} onClose={() => setHostMenuPlayer(null)} eyebrow={t("Table controls", "টেবিলের নিয়ন্ত্রণ")} title={hostMenuPlayer?.username}>

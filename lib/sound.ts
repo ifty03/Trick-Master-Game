@@ -1,35 +1,17 @@
 // Sound effects. Every sound is preloaded into a small pool of players so rapid
 // repeats (cards slapping down, deal flicks) can overlap instead of cutting off.
-// The files are synthesized by scripts/generate-sounds.js.
+// Only real recordings play (assets/sounds/real/, see scripts/build-sounds.js);
+// a sound without a file is silent, rather than a cheap synthesized tone.
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from "expo-audio";
 import { soundEffectsPref } from "@/lib/prefs";
 
-const SOURCES = {
-  shuffle: require("@/assets/sounds/shuffle.wav"),
-  deal: require("@/assets/sounds/deal.wav"),
-  slap: require("@/assets/sounds/slap.wav"),
-  seal: require("@/assets/sounds/seal.wav"),
-  turn: require("@/assets/sounds/turn.wav"),
-  tick: require("@/assets/sounds/tick.wav"),
-  sweep: require("@/assets/sounds/sweep.wav"),
-  coins: require("@/assets/sounds/coins.wav"),
-  start: require("@/assets/sounds/start.wav"),
-  chime: require("@/assets/sounds/chime.wav"),
-  win: require("@/assets/sounds/win.wav"),
-  miss: require("@/assets/sounds/miss.wav"),
-  fanfare: require("@/assets/sounds/fanfare.wav"),
-  chicken: require("@/assets/sounds/chicken.wav"),
-  // roast moments
-  slapHit: require("@/assets/sounds/slapHit.wav"),
-  punch: require("@/assets/sounds/punch.wav"),
-  chappal: require("@/assets/sounds/chappal.wav"),
-  splat: require("@/assets/sounds/splat.wav"),
-  egg: require("@/assets/sounds/egg.wav"),
-  combo: require("@/assets/sounds/combo.wav"),
-} as const;
+import { SOUND_FILES } from "@/lib/soundSources";
+import { SOUND_NAMES, type SoundName } from "@/lib/soundNames";
 
-export type SoundName = keyof typeof SOURCES;
-export const SOUND_NAMES = Object.keys(SOURCES) as SoundName[];
+export { SOUND_NAMES, type SoundName };
+
+/** True when at least one real sound file is in the app. */
+export const HAS_SOUNDS = Object.keys(SOUND_FILES).length > 0;
 
 /** Sounds that often fire in quick succession get more players. */
 const POOL: Partial<Record<SoundName, number>> = {
@@ -53,9 +35,10 @@ function poolFor(name: SoundName): AudioPlayer[] {
   let pool = pools.get(name);
   if (!pool) {
     pool = [];
-    for (let i = 0; i < (POOL[name] ?? 1); i++) {
+    const file = SOUND_FILES[name];
+    for (let i = 0; file != null && i < (POOL[name] ?? 1); i++) {
       try {
-        pool.push(createAudioPlayer(SOURCES[name]));
+        pool.push(createAudioPlayer(file));
       } catch {
         // audio unavailable (e.g. a test environment): stay silent
       }
@@ -66,7 +49,7 @@ function poolFor(name: SoundName): AudioPlayer[] {
 }
 
 /** Load the sounds ahead of time so the first play has no delay. */
-export function preloadSounds(names: SoundName[] = SOUND_NAMES) {
+export function preloadSounds(names: readonly SoundName[] = SOUND_NAMES) {
   ensureMode();
   names.forEach(poolFor);
 }

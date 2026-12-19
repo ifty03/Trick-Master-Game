@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { useUser, useAuth } from "@clerk/expo";
-import { setApiTokenGetter, apiFetch } from "@/lib/api";
+import { setApiTokenGetter, apiFetch, ApiError } from "@/lib/api";
 import { connectSignedIn, joinUserChannel } from "@/lib/socket";
 import type { Profile } from "@/types/game";
 
@@ -41,6 +41,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    let cancelled = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let attempt = 0;
+    let opened = false;
+
     const setup = async () => {
       try {
         const email = user.emailAddresses[0]?.emailAddress || "";
@@ -54,20 +59,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           method: "POST",
           body: JSON.stringify({ username, email, avatarUrl: user.imageUrl }),
         });
+        if (cancelled) return;
         setProfile(data);
-
-        connectSignedIn();
-        joinUserChannel(user.id);
-        setIsSocketReady(true);
       } catch (e) {
         console.error("Profile setup error:", e);
-        setIsSocketReady(true);
+        // Server asleep, restarting or unreachable: try again shortly, so the app
+        // recovers by itself once the server is back.
+        const temporary = !(e instanceof ApiError) || e.status === 0 || e.status >= 500 || e.status === 429;
+        if (temporary && !cancelled && attempt < 8) {
+          attempt += 1;
+          retry = setTimeout(setup, Math.min(30_000, 4000 * attempt));
+        }
       } finally {
-        setIsLoading(false);
+        if (!cancelled && !opened) {
+          opened = true;
+          // Open the live connection even if the profile step failed; it keeps
+          // retrying on its own and the rest of the app works once it connects.
+          connectSignedIn();
+          joinUserChannel(user.id);
+          setIsSocketReady(true);
+          setIsLoading(false);
+        }
       }
     };
 
     setup();
+    return () => {
+      cancelled = true;
+      clearTimeout(retry);
+    };
   }, [isLoaded, user?.id]);
 
   return (

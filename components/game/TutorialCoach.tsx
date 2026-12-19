@@ -48,7 +48,7 @@ export function TutorialCoach({ state, top }: { state: CoachState; top: number }
           id: "deal" as const,
           when: state.phase === "dealing" && state.isDealer,
           title: t("You're the dealer", "তুমি বাটবে"),
-          text: t("Tap Shuffle & deal at the bottom. Everyone gets the same number of cards.", "নিচে 'বেটে দাও' চাপো। সবাই সমান তাস পাবে।"),
+          text: t("Tap Shuffle & deal at the bottom. Everyone gets the same number of cards.", "নিচে 'বেটে দাও' চাপো। সবাই সমান কার্ড পাবে।"),
         },
         {
           id: "bid" as const,
@@ -56,14 +56,14 @@ export function TutorialCoach({ state, top }: { state: CoachState; top: number }
           title: t("Make your bid", "ডাক দাও"),
           text: t(
             "Cards are just numbers (5, 10, 15…). The highest card wins a trick and takes the points of every card in it. Bid how many points you think you'll collect. Tap Safe for a sensible bid.",
-            "তাস মানে শুধু সংখ্যা (৫, ১০, ১৫…)। সবচেয়ে বড় তাস হাত জেতে আর হাতের সব তাসের পয়েন্ট পায়। কত পয়েন্ট তুলতে পারবে মনে হয়, সেটা ডাকো। 'নিরাপদ' চাপলে একটা ভালো ডাক বসে যাবে।",
+            "কার্ড মানে শুধু সংখ্যা (৫, ১০, ১৫…)। সবচেয়ে বড় কার্ড হাত জেতে আর হাতের সব কার্ডের পয়েন্ট পায়। কত পয়েন্ট তুলতে পারবে মনে হয়, সেটা ডাকো। 'নিরাপদ' চাপলে একটা ভালো ডাক বসে যাবে।",
           ),
         },
         {
           id: "reveal" as const,
           when: state.phase === "playing" && state.trickCards === 0 && state.collectedTotal === 0 && !state.isMyTurn,
           title: t("Bids are open", "ডাক খুলে গেছে"),
-          text: t("Now everyone plays one card per trick, taking turns around the table.", "এবার প্রতি হাতে সবাই পালা করে একটা করে তাস দেবে।"),
+          text: t("Now everyone plays one card per trick, taking turns around the table.", "এবার প্রতি হাতে সবাই পালা করে একটা করে কার্ড দেবে।"),
         },
         {
           id: "play" as const,
@@ -71,7 +71,7 @@ export function TutorialCoach({ state, top }: { state: CoachState; top: number }
           title: t("Your turn to play", "তোমার চাল"),
           text: t(
             "Tap a card to play it. Still need points? Play high to win the trick. Already made your bid? Throw your lowest card.",
-            "একটা তাস চাপো। আরও পয়েন্ট লাগলে বড় তাস দাও, হাত জেতো। ডাক মিলে গেলে সবচেয়ে ছোট তাসটা ফেলো।",
+            "একটা কার্ড চাপো। আরও পয়েন্ট লাগলে বড় কার্ড দাও, হাত জেতো। ডাক মিলে গেলে সবচেয়ে ছোট কার্ডটা ফেলো।",
           ),
         },
         {
@@ -80,7 +80,7 @@ export function TutorialCoach({ state, top }: { state: CoachState; top: number }
           title: t("Trick won", "হাত জেতা হলো"),
           text: t(
             "The highest card took the trick and all its points. The winner leads the next one.",
-            "সবচেয়ে বড় তাস হাতটা আর তার সব পয়েন্ট নিয়ে গেল। জয়ী পরের হাত শুরু করবে।",
+            "সবচেয়ে বড় কার্ড হাতটা আর তার সব পয়েন্ট নিয়ে গেল। জয়ী পরের হাত শুরু করবে।",
           ),
         },
         {

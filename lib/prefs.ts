@@ -55,8 +55,12 @@ export const languagePref = createPref<"en" | "bn">("pref.language", "en");
 /** Show "safe / bold" bid suggestions from your hand while bidding. */
 export const bidHintsPref = createPref<boolean>("pref.bidHints", true);
 /** Soft tabla and sitar loop in the background. Off by default. */
-/** Speak a line with the phone's own voice when there is no recording for it. */
-export const phoneVoicePref = createPref<boolean>("pref.phoneVoice", true);
+/**
+ * Speak a line with the phone's own voice when there is no recording for it.
+ * Off by default: phone voices sound robotic and made the game feel cheap. The key
+ * changed so earlier installs also start with it off.
+ */
+export const phoneVoicePref = createPref<boolean>("pref.phoneVoice.v2", false);
 /** Finished (or skipped) the guided first game. */
 export const tutorialDonePref = createPref<boolean>("pref.tutorialDone", false);
 export const musicPref = createPref<boolean>("pref.music", false);

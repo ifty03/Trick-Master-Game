@@ -3,7 +3,257 @@
 import type { VoiceLine } from "@/lib/voiceLines";
 
 /** Recorded Bangla clips, played first. */
-export const CLIPS_BN: Partial<Record<VoiceLine, number[]>> = {};
+export const CLIPS_BN: Partial<Record<VoiceLine, number[]>> = {
+  bigBid: [
+    require("@/assets/voice/bn/bigBid/huzaifa-energetic-bangla-1.wav"),
+  ],
+  bigCard: [
+    require("@/assets/voice/bn/bigCard/huzaifa-energetic-bangla-1.wav"),
+  ],
+  challengeAccepted: [
+    require("@/assets/voice/bn/challengeAccepted/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/bn/challengeAccepted/huzaifa-energetic-bangla-2.wav"),
+  ],
+  challengeOpen: [
+    require("@/assets/voice/bn/challengeOpen/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/bn/challengeOpen/huzaifa-energetic-bangla-2.wav"),
+  ],
+  challengeThrown: [
+    require("@/assets/voice/bn/challengeThrown/huzaifa-energetic-bangla-1.wav"),
+  ],
+  challengeYou: [
+    require("@/assets/voice/bn/challengeYou/huzaifa-energetic-bangla-1.wav"),
+  ],
+  chickenOut: [
+    require("@/assets/voice/bn/chickenOut/huzaifa-energetic-bangla-1.wav"),
+  ],
+  emoteAngry: [
+    require("@/assets/voice/bn/emoteAngry/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/bn/emoteAngry/huzaifa-energetic-bangla-2.wav"),
+  ],
+  emoteClap: [
+    require("@/assets/voice/bn/emoteClap/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/bn/emoteClap/huzaifa-energetic-bangla-2.wav"),
+  ],
+  emoteClown: [
+    require("@/assets/voice/bn/emoteClown/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/bn/emoteClown/huzaifa-energetic-bangla-2.wav"),
+  ],
+  emoteCry: [
+    require("@/assets/voice/bn/emoteCry/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/bn/emoteCry/huzaifa-energetic-bangla-2.wav"),
+  ],
+  emoteFire: [
+    require("@/assets/voice/bn/emoteFire/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/bn/emoteFire/huzaifa-energetic-bangla-2.wav"),
+  ],
+  emoteLaugh: [
+    require("@/assets/voice/bn/emoteLaugh/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/bn/emoteLaugh/huzaifa-energetic-bangla-2.wav"),
+  ],
+  emotePray: [
+    require("@/assets/voice/bn/emotePray/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/bn/emotePray/huzaifa-energetic-bangla-2.wav"),
+  ],
+  emoteThink: [
+    require("@/assets/voice/bn/emoteThink/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/bn/emoteThink/huzaifa-energetic-bangla-2.wav"),
+  ],
+  gameOver: [
+    require("@/assets/voice/bn/gameOver/huzaifa-energetic-bangla-1.wav"),
+  ],
+  gameWon: [
+    require("@/assets/voice/bn/gameWon/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/bn/gameWon/huzaifa-energetic-bangla-2.wav"),
+  ],
+  lastPlace: [
+    require("@/assets/voice/bn/lastPlace/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/bn/lastPlace/huzaifa-energetic-bangla-2.wav"),
+  ],
+  lastPlaceCeremony: [
+    require("@/assets/voice/bn/lastPlaceCeremony/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/bn/lastPlaceCeremony/huzaifa-energetic-bangla-2.wav"),
+  ],
+  nicknameGiven: [
+    require("@/assets/voice/bn/nicknameGiven/huzaifa-energetic-bangla-1.wav"),
+  ],
+  otherDeals: [
+    require("@/assets/voice/bn/otherDeals/huzaifa-energetic-bangla-1.wav"),
+  ],
+  otherWonTrick: [
+    require("@/assets/voice/bn/otherWonTrick/huzaifa-energetic-bangla-1.wav"),
+  ],
+  playStarts: [
+    require("@/assets/voice/bn/playStarts/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/bn/playStarts/huzaifa-energetic-bangla-2.wav"),
+  ],
+  revenge: [
+    require("@/assets/voice/bn/revenge/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/bn/revenge/huzaifa-energetic-bangla-2.wav"),
+  ],
+  roastHit: [
+    require("@/assets/voice/bn/roastHit/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/bn/roastHit/huzaifa-energetic-bangla-2.wav"),
+  ],
+  roastStart: [
+    require("@/assets/voice/bn/roastStart/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/bn/roastStart/huzaifa-energetic-bangla-2.wav"),
+  ],
+  roundMade: [
+    require("@/assets/voice/bn/roundMade/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/bn/roundMade/huzaifa-energetic-bangla-2.wav"),
+  ],
+  roundMissed: [
+    require("@/assets/voice/bn/roundMissed/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/bn/roundMissed/huzaifa-energetic-bangla-2.wav"),
+  ],
+  youDeal: [
+    require("@/assets/voice/bn/youDeal/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/bn/youDeal/huzaifa-energetic-bangla-2.wav"),
+  ],
+  yourTurnBid: [
+    require("@/assets/voice/bn/yourTurnBid/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/bn/yourTurnBid/huzaifa-energetic-bangla-2.wav"),
+  ],
+  yourTurnPlay: [
+    require("@/assets/voice/bn/yourTurnPlay/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/bn/yourTurnPlay/huzaifa-energetic-bangla-2.wav"),
+    require("@/assets/voice/bn/yourTurnPlay/huzaifa-energetic-bangla-3.wav"),
+  ],
+  youWonTrick: [
+    require("@/assets/voice/bn/youWonTrick/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/bn/youWonTrick/huzaifa-energetic-bangla-2.wav"),
+    require("@/assets/voice/bn/youWonTrick/huzaifa-energetic-bangla-3.wav"),
+  ],
+  zeroBid: [
+    require("@/assets/voice/bn/zeroBid/huzaifa-energetic-bangla-1.wav"),
+  ],
+};
 
 /** Recorded English clips, for lines without a Bangla clip. */
-export const CLIPS_EN: Partial<Record<VoiceLine, number[]>> = {};
+export const CLIPS_EN: Partial<Record<VoiceLine, number[]>> = {
+  bigBid: [
+    require("@/assets/voice/en/bigBid/huzaifa-energetic-bangla-1.wav"),
+  ],
+  bigCard: [
+    require("@/assets/voice/en/bigCard/huzaifa-energetic-bangla-1.wav"),
+  ],
+  challengeAccepted: [
+    require("@/assets/voice/en/challengeAccepted/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/en/challengeAccepted/huzaifa-energetic-bangla-2.wav"),
+  ],
+  challengeOpen: [
+    require("@/assets/voice/en/challengeOpen/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/en/challengeOpen/huzaifa-energetic-bangla-2.wav"),
+  ],
+  challengeThrown: [
+    require("@/assets/voice/en/challengeThrown/huzaifa-energetic-bangla-1.wav"),
+  ],
+  challengeYou: [
+    require("@/assets/voice/en/challengeYou/huzaifa-energetic-bangla-1.wav"),
+  ],
+  chickenOut: [
+    require("@/assets/voice/en/chickenOut/huzaifa-energetic-bangla-1.wav"),
+  ],
+  emoteAngry: [
+    require("@/assets/voice/en/emoteAngry/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/en/emoteAngry/huzaifa-energetic-bangla-2.wav"),
+  ],
+  emoteClap: [
+    require("@/assets/voice/en/emoteClap/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/en/emoteClap/huzaifa-energetic-bangla-2.wav"),
+  ],
+  emoteClown: [
+    require("@/assets/voice/en/emoteClown/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/en/emoteClown/huzaifa-energetic-bangla-2.wav"),
+  ],
+  emoteCry: [
+    require("@/assets/voice/en/emoteCry/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/en/emoteCry/huzaifa-energetic-bangla-2.wav"),
+  ],
+  emoteFire: [
+    require("@/assets/voice/en/emoteFire/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/en/emoteFire/huzaifa-energetic-bangla-2.wav"),
+  ],
+  emoteLaugh: [
+    require("@/assets/voice/en/emoteLaugh/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/en/emoteLaugh/huzaifa-energetic-bangla-2.wav"),
+  ],
+  emotePray: [
+    require("@/assets/voice/en/emotePray/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/en/emotePray/huzaifa-energetic-bangla-2.wav"),
+  ],
+  emoteThink: [
+    require("@/assets/voice/en/emoteThink/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/en/emoteThink/huzaifa-energetic-bangla-2.wav"),
+  ],
+  gameOver: [
+    require("@/assets/voice/en/gameOver/huzaifa-energetic-bangla-1.wav"),
+  ],
+  gameWon: [
+    require("@/assets/voice/en/gameWon/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/en/gameWon/huzaifa-energetic-bangla-2.wav"),
+  ],
+  lastPlace: [
+    require("@/assets/voice/en/lastPlace/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/en/lastPlace/huzaifa-energetic-bangla-2.wav"),
+  ],
+  lastPlaceCeremony: [
+    require("@/assets/voice/en/lastPlaceCeremony/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/en/lastPlaceCeremony/huzaifa-energetic-bangla-2.wav"),
+  ],
+  nicknameGiven: [
+    require("@/assets/voice/en/nicknameGiven/huzaifa-energetic-bangla-1.wav"),
+  ],
+  otherDeals: [
+    require("@/assets/voice/en/otherDeals/huzaifa-energetic-bangla-1.wav"),
+  ],
+  otherWonTrick: [
+    require("@/assets/voice/en/otherWonTrick/huzaifa-energetic-bangla-1.wav"),
+  ],
+  playStarts: [
+    require("@/assets/voice/en/playStarts/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/en/playStarts/huzaifa-energetic-bangla-2.wav"),
+  ],
+  revenge: [
+    require("@/assets/voice/en/revenge/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/en/revenge/huzaifa-energetic-bangla-2.wav"),
+  ],
+  roastHit: [
+    require("@/assets/voice/en/roastHit/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/en/roastHit/huzaifa-energetic-bangla-2.wav"),
+  ],
+  roastStart: [
+    require("@/assets/voice/en/roastStart/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/en/roastStart/huzaifa-energetic-bangla-2.wav"),
+  ],
+  roundMade: [
+    require("@/assets/voice/en/roundMade/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/en/roundMade/huzaifa-energetic-bangla-2.wav"),
+  ],
+  roundMissed: [
+    require("@/assets/voice/en/roundMissed/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/en/roundMissed/huzaifa-energetic-bangla-2.wav"),
+  ],
+  youDeal: [
+    require("@/assets/voice/en/youDeal/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/en/youDeal/huzaifa-energetic-bangla-2.wav"),
+  ],
+  yourTurnBid: [
+    require("@/assets/voice/en/yourTurnBid/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/en/yourTurnBid/huzaifa-energetic-bangla-2.wav"),
+  ],
+  yourTurnPlay: [
+    require("@/assets/voice/en/yourTurnPlay/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/en/yourTurnPlay/huzaifa-energetic-bangla-2.wav"),
+    require("@/assets/voice/en/yourTurnPlay/huzaifa-energetic-bangla-3.wav"),
+  ],
+  youWonTrick: [
+    require("@/assets/voice/en/youWonTrick/huzaifa-energetic-bangla-1.wav"),
+    require("@/assets/voice/en/youWonTrick/huzaifa-energetic-bangla-2.wav"),
+    require("@/assets/voice/en/youWonTrick/huzaifa-energetic-bangla-3.wav"),
+  ],
+  zeroBid: [
+    require("@/assets/voice/en/zeroBid/huzaifa-energetic-bangla-1.wav"),
+  ],
+};

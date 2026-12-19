@@ -26,7 +26,7 @@ function usePresence(visible: boolean, progress: { value: number }, reduced: boo
         ? withTiming(1, { duration: 120 })
         : kind === "sheet"
           ? withSpring(1, { damping: 20, stiffness: 190, mass: 0.9 })
-          : withSpring(1, { damping: 15, stiffness: 210 });
+          : withSpring(1, { damping: 22, stiffness: 220 });
     } else if (mounted) {
       progress.value = withTiming(0, { duration: reduced ? 100 : 240, easing: Easing.in(Easing.cubic) }, (done) => {
         if (done) runOnJS(setMounted)(false);
@@ -60,7 +60,7 @@ export function Sheet({ visible, onClose, title, eyebrow, children, footer, dism
 
   if (!mounted) return null;
   return (
-    <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
         <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, scrim]}>
           <Pressable style={{ flex: 1 }} onPress={dismissable ? onClose : undefined} accessibilityLabel="Close" />
@@ -121,7 +121,7 @@ export function Dialog({
 
   if (!mounted) return null;
   return (
-    <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
         <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, scrim]}>
           <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Close" />
@@ -239,7 +239,8 @@ export function IconButton({
       }}
       accessibilityRole="button"
       accessibilityLabel={label}
-      hitSlop={6}
+      // At least a 48 pt touch area, however small the button looks.
+      hitSlop={Math.max(6, Math.ceil((48 - size) / 2))}
       style={({ pressed }) => [
         styles.iconBtn,
         { width: size, height: size, borderRadius: size / 2, transform: [{ scale: pressed ? 0.92 : 1 }] },
@@ -338,10 +339,11 @@ const styles = StyleSheet.create({
     borderColor: colors.hairline,
     backgroundColor: "rgba(10,2,6,0.4)",
     padding: 6,
+    gap: 4,
   },
   stepBtn: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",
@@ -349,7 +351,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.hairline,
   },
-  stepValue: { alignItems: "center", minWidth: 80 },
+  // Shrinks on narrow phones and large display sizes, so two steppers fit side by side.
+  stepValue: { alignItems: "center", flex: 1, minWidth: 0 },
   iconBtn: {
     alignItems: "center",
     justifyContent: "center",

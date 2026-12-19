@@ -28,6 +28,8 @@ export function RText({ variant = "body", color, align, style, ...rest }: RTextP
   // Lining figures: the display serif's old-style digits make "10" read like "IO".
   return (
     <Text
+      // Follow the phone's text size, but not so far that the game table breaks.
+      maxFontSizeMultiplier={1.35}
       {...rest}
       style={[base, styles.lining, { color: color ?? defaultColor, textAlign: align }, style, hasBangla(rest.children) && banglaStyle(StyleSheet.flatten([base, style]))]}
     />

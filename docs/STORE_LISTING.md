@@ -8,7 +8,7 @@ Ready to paste into Google Play and the App Store. The pitch: **a card game that
 
 **Short description (max 80)**
 - English: `The card game that trains your brain. Predict, plan and outsmart your friends.`
-- বাংলা: `তাসে খেলো, বুদ্ধি বাড়াও। হিসাব করে ডাক দাও, বন্ধুদের বুদ্ধিতে হারাও।`
+- বাংলা: `কার্ডে খেলো, বুদ্ধি বাড়াও। হিসাব করে ডাক দাও, বন্ধুদের বুদ্ধিতে হারাও।`
 
 **Full description: English**
 
@@ -30,7 +30,7 @@ Ready to paste into Google Play and the App Store. The pitch: **a card game that
 
 > তোমার দলে সবচেয়ে বুদ্ধিমান কে? প্রমাণ করো।
 >
-> Trick Master হলো বুদ্ধির তাসের খেলা। প্রতি রাউন্ডে আগে বলো কত পয়েন্ট পাবে, তারপর বুদ্ধি খাটিয়ে খেলে সেটা মেলাও। কম ডাকলে পয়েন্ট হারাবে, বেশি ডাকলে সবাই রোস্ট করবে!
+> Trick Master হলো বুদ্ধির কার্ডের খেলা। প্রতি রাউন্ডে আগে বলো কত পয়েন্ট পাবে, তারপর বুদ্ধি খাটিয়ে খেলে সেটা মেলাও। কম ডাকলে পয়েন্ট হারাবে, বেশি ডাকলে সবাই রোস্ট করবে!
 >
 > 🧠 **মগজের ব্যায়াম:** অনুমান, স্মৃতি, সম্ভাবনা আর আগাম পরিকল্পনা।
 > 📈 **বুদ্ধির স্কোর:** প্রতি খেলায় অনুমান, কৌশল আর সাহস কতটা বাড়ল দেখো।
@@ -47,12 +47,12 @@ Ready to paste into Google Play and the App Store. The pitch: **a card game that
 
 - **Subtitle (max 30):** `The card game for big brains`
 - **Promotional text (max 170):** `New: guided first game, Brain score and challenges. Predict your points, outplay your friends, and roast whoever misses their bid.`
-- **Keywords (max 100, commas, no spaces):** `card,cards,brain,strategy,trick,bid,multiplayer,friends,party,bangla,bengali,taash,adda,memory`
+- **Keywords (max 100, commas, no spaces):** `card,cards,brain,strategy,trick,bid,multiplayer,friends,party,bangla,bengali,card,adda,memory`
 - **Category:** Games → Card (secondary: Board).
 
 ## Screenshot captions (in order)
 
-1. The card game that trains your brain · তাসে খেলো, বুদ্ধি বাড়াও
+1. The card game that trains your brain · কার্ডে খেলো, বুদ্ধি বাড়াও
 2. Predict your points every round · প্রতি রাউন্ডে হিসাব করে ডাক দাও
 3. Watch your Brain score grow · তোমার বুদ্ধির স্কোর বাড়ুক
 4. Challenge anyone to a duel ⚔️ · যে কাউকে দ্বন্দ্বে ডাকো
@@ -62,5 +62,5 @@ Ready to paste into Google Play and the App Store. The pitch: **a card game that
 ## Wording rules for the app
 
 - Say it's a card game, then lead with thinking: outsmart, predict, plan, strategy, brain (বুদ্ধি, হিসাব, কৌশল, মগজ).
-- Inside the app, the tagline is "বুদ্ধির খেলা" rather than the plain "তাস খেলা" (your earlier request).
+- Inside the app, the tagline is "বুদ্ধির খেলা" rather than the plain "কার্ড খেলা" (your earlier request).
 - Never mention money, betting or chips: it keeps the app clear of gambling rules in both stores.

@@ -45,7 +45,7 @@ export function InviteToast() {
   if (!visible) return null;
 
   return (
-    <Animated.View entering={SlideInUp.springify().damping(16)} exiting={SlideOutUp.duration(200)} style={[styles.wrap, { top: insets.top + space.sm }]}>
+    <Animated.View entering={SlideInUp.duration(280)} exiting={SlideOutUp.duration(200)} style={[styles.wrap, { top: insets.top + space.sm }]}>
       <RText style={{ fontSize: 22 }}>{note.rematch ? "🔁" : "✉️"}</RText>
       <View style={{ flex: 1 }}>
         <RText variant="label" numberOfLines={1} color={palette.gold200}>

@@ -16,7 +16,8 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.trickmaster.game",
-      "buildNumber": "1",
+      "buildNumber": "2",
+      "usesAppleSignIn": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -54,7 +55,17 @@
         }
       ],
       ["expo-audio", { "microphonePermission": false, "recordAudioAndroid": false }],
-      ["expo-notifications", { "color": "#E3C384" }]
+      ["expo-notifications", { "color": "#E3C384" }],
+      "expo-apple-authentication",
+      "./plugins/withGoogleModularHeaders",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Trick Master uses your photos only when you choose a new profile picture.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
@@ -68,6 +79,14 @@
         "projectId": "0ac0cb23-1b60-44eb-b351-16c575595d6f"
       }
     },
-    "owner": "ashik91"
+    "owner": "ashik91",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/0ac0cb23-1b60-44eb-b351-16c575595d6f",
+      "fallbackToCacheTimeout": 0,
+      "checkAutomatically": "ON_LOAD"
+    }
   }
 }

@@ -1,12 +1,12 @@
-// The Bengali announcer. Plays a recorded clip when one exists for the line
-// (Bangla first, then English), otherwise speaks it with the phone's voice:
-// in Bengali when the phone has a Bengali voice, else in Banglish. The phone
-// voice can be switched off in Settings, leaving only the recordings.
+// The announcer. Speaks in the app's language: a recorded or neural-voice clip
+// for the line (assets/voice/bn or en; the other language if that one has none).
+// Without a clip it stays silent, unless the player turned on "Phone voice" in
+// Settings, which uses the phone's own (robotic) speech.
 import * as Speech from "expo-speech";
 import * as SecureStore from "expo-secure-store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createAudioPlayer, type AudioPlayer } from "expo-audio";
-import { phoneVoicePref, voiceMutedPref, usePref } from "@/lib/prefs";
+import { languagePref, phoneVoicePref, voiceMutedPref, usePref } from "@/lib/prefs";
 import { fillLine, LINES, RECORDED_ONLY, type VoiceLine } from "@/lib/voiceLines";
 import { CLIPS_BN, CLIPS_EN } from "@/lib/voiceClips";
 import { duckMusic } from "@/lib/music";
@@ -75,7 +75,9 @@ const pick = <T,>(arr: T[], line: VoiceLine) => {
 export async function say(line: VoiceLine, vars: Record<string, string | number> = {}) {
   if (voiceMutedPref.get()) return;
 
-  const clips = CLIPS_BN[line]?.length ? CLIPS_BN[line] : CLIPS_EN[line];
+  const english = languagePref.get() === "en";
+  const [first, second] = english ? [CLIPS_EN, CLIPS_BN] : [CLIPS_BN, CLIPS_EN];
+  const clips = first[line]?.length ? first[line] : second[line];
   if (!clips?.length && (RECORDED_ONLY.has(line) || !phoneVoicePref.get())) return;
   duckMusic(); // keep the line clear over the background music
 
@@ -93,20 +95,21 @@ export async function say(line: VoiceLine, vars: Record<string, string | number>
 
   await initVoice();
   const set = LINES[line];
-  const { index } = pick(hasBengali ? set.bn : set.roman, line);
-  const text = fillLine((hasBengali ? set.bn : set.roman)[index], vars);
+  const variants = english ? set.en : hasBengali ? set.bn : set.roman;
+  const text = fillLine(pick(variants, line).item, vars);
   Speech.stop();
   Speech.speak(text, {
-    language: hasBengali ? "bn-BD" : undefined,
-    voice: hasBengali ? bengaliVoice : fallbackVoice,
-    rate: hasBengali ? 0.95 : 0.9,
+    language: english ? undefined : hasBengali ? "bn-BD" : undefined,
+    voice: english ? fallbackVoice : hasBengali ? bengaliVoice : fallbackVoice,
+    rate: english || hasBengali ? 0.95 : 0.9,
     pitch: 1.05,
   });
 }
 
 /** Speak free text (kept for older call sites). */
 export async function speakHumanLike(text: string) {
-  if (voiceMutedPref.get()) return;
+  // Free text can only be spoken by the phone's voice, so it follows that switch.
+  if (voiceMutedPref.get() || !phoneVoicePref.get()) return;
   await initVoice();
   Speech.stop();
   Speech.speak(text, { voice: fallbackVoice, rate: 0.92, pitch: 1.0 });

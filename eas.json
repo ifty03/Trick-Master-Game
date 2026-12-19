@@ -5,7 +5,8 @@
   "build": {
     "development": {
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "channel": "development"
     },
     "preview": {
       "distribution": "internal",
@@ -13,16 +14,18 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://trick-master-game-server.onrender.com",
+        "EXPO_PUBLIC_API_URL": "https://trick-master-game-server-j8na.onrender.com",
         "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_bWVycnktbG9uZ2hvcm4tOTIuY2xlcmsuYWNjb3VudHMuZGV2JA"
-      }
+      },
+      "channel": "preview"
     },
     "production": {
       "credentialsSource": "remote",
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://trick-master-game-server.onrender.com",
+        "EXPO_PUBLIC_API_URL": "https://trick-master-game-server-j8na.onrender.com",
         "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_bWVycnktbG9uZ2hvcm4tOTIuY2xlcmsuYWNjb3VudHMuZGV2JA"
-      }
+      },
+      "channel": "production"
     }
   },
   "submit": {

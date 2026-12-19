@@ -13,8 +13,10 @@ import { View, ActivityIndicator } from "react-native";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { UpdateGate } from "@/components/UpdateGate";
 import colors from "@/constants/colors";
+import { installCrashReporting, reportError, setCrashScreen } from "@/lib/crashReport";
 
 SplashScreen.preventAutoHideAsync();
+installCrashReporting();
 
 const publishableKey =
   process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ??
@@ -26,6 +28,10 @@ function RootLayoutNav() {
   const pathname = usePathname();
   // The dev-only design gallery doesn't need sign-in (and web has no secure storage).
   const skipAuthWait = __DEV__ && pathname === "/design-preview";
+
+  useEffect(() => {
+    setCrashScreen(pathname);
+  }, [pathname]);
 
   if (!isLoaded && !skipAuthWait) {
     return (
@@ -61,7 +67,7 @@ export default function RootLayout() {
       tokenCache={tokenCache}
     >
       <SafeAreaProvider>
-        <ErrorBoundary>
+        <ErrorBoundary onError={(error, stack) => reportError(error, { kind: "boundary", fatal: true, extra: stack })}>
             <GestureHandlerRootView style={{ flex: 1 }}>
               <UpdateGate>
                 <RootLayoutNav />

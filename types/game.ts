@@ -54,7 +54,14 @@ export interface GameState {
   dealer_seat: number;
   current_turn_seat: number;
   phase: GamePhase;
+  /** Only your own hand: the server never sends other players' cards. */
   hands: Record<string, number[]>;
+  /** How many cards each player holds. */
+  hand_counts?: Record<string, number>;
+  /** The trick just completed (all its cards), for the trick-won animation. */
+  last_trick?: TrickCard[];
+  /** Goes up with every server save: an update with a lower number is older. */
+  rev?: number;
   bids: Record<string, number | null>;
   bids_revealed: boolean;
   tricks_collected: Record<string, number>;

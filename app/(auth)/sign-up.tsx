@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { useOAuth, useSignUp } from "@clerk/expo";
+import { AppleSignInButton } from "@/components/AppleSignInButton";
 import { Link, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
@@ -8,6 +9,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { AuthShell, Divider, ErrorBanner, Field, RoyalBackground, RoyalButton, RText } from "@/components/royal";
 import { palette } from "@/theme/tokens";
 import { tNow, useT } from "@/lib/i18n";
+import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -202,12 +204,24 @@ export default function SignUpScreen() {
       <ErrorBanner message={generalError} />
       <RoyalButton label={t("Create account", "অ্যাকাউন্ট খোলো")} onPress={handleSignUp} disabled={!email || !password} loading={busy} />
       <Divider label={t("or", "অথবা")} />
+      <AppleSignInButton mode="sign-up" onError={setGeneralError} />
       <RoyalButton
         label={t("Continue with Google", "Google দিয়ে এগোও")}
         variant="ghost"
         onPress={onSelectAuth}
         icon={<Ionicons name="logo-google" size={16} color={palette.gold300} />}
       />
+      <RText variant="bodySmall" color={palette.textMuted} align="center">
+        {t("By creating an account you agree to the ", "অ্যাকাউন্ট খুললে তুমি ")}
+        <RText variant="bodySmall" color={palette.gold300} onPress={() => WebBrowser.openBrowserAsync(TERMS_URL).catch(() => {})}>
+          {t("Terms", "শর্তাবলি")}
+        </RText>
+        {t(" and ", " ও ")}
+        <RText variant="bodySmall" color={palette.gold300} onPress={() => WebBrowser.openBrowserAsync(PRIVACY_URL).catch(() => {})}>
+          {t("Privacy policy", "গোপনীয়তা নীতি")}
+        </RText>
+        {t(". No abusive names or behaviour.", " মেনে নিচ্ছ। কোনো আপত্তিকর নাম বা আচরণ চলবে না।")}
+      </RText>
       <View nativeID="clerk-captcha" />
     </AuthShell>
   );

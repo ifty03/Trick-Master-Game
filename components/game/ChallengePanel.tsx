@@ -121,7 +121,7 @@ export function ChallengePanel({ gameState, players, myUserId, onThrow, onAnswer
 
   return (
     <>
-      <Animated.View entering={SlideInDown.springify().damping(18)} style={[styles.panel, { paddingBottom: bottomInset + space.md }]}>
+      <Animated.View entering={SlideInDown.duration(300)} style={[styles.panel, { paddingBottom: bottomInset + space.md }]}>
         <View style={styles.header}>
           <View style={{ flex: 1 }}>
             <Caps color={palette.rubySoft}>{t("⚔️ Challenge window", "⚔️ চ্যালেঞ্জের সময়")}</Caps>
@@ -349,9 +349,9 @@ export function VsClash({ left, right }: { left: { name: string; avatar?: string
   const flash = useSharedValue(0);
   useEffect(() => {
     if (reduced) return;
-    l.value = withSpring(0, { damping: 11, stiffness: 180 });
-    r.value = withSpring(0, { damping: 11, stiffness: 180 });
-    vs.value = withDelay(260, withSequence(withTiming(1.5, { duration: 140 }), withSpring(1, { damping: 7 })));
+    l.value = withSpring(0, { damping: 18, stiffness: 200 });
+    r.value = withSpring(0, { damping: 18, stiffness: 200 });
+    vs.value = withDelay(260, withSequence(withTiming(1.3, { duration: 140 }), withSpring(1, { damping: 14 })));
     flash.value = withDelay(260, withSequence(withTiming(0.8, { duration: 60 }), withTiming(0, { duration: 420, easing: Easing.out(Easing.quad) })));
   }, [reduced, l, r, vs, flash]);
   const ls = useAnimatedStyle(() => ({ transform: [{ translateX: l.value }] }));

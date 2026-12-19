@@ -137,11 +137,12 @@ export const motion = {
   /** Default "settle" curve used everywhere: cubic-bezier(.22,1,.36,1). */
   easeOut: [0.22, 1, 0.36, 1] as const,
   /** Overshooting pop for stamps, badges, seals. */
-  pop: [0.3, 1.6, 0.4, 1] as const,
+  pop: [0.3, 1.25, 0.4, 1] as const,
   /** Sheets sliding up. */
   sheet: [0.16, 1, 0.3, 1] as const,
-  spring: { damping: 16, stiffness: 180, mass: 0.9 },
-  springBouncy: { damping: 11, stiffness: 220, mass: 0.8 },
+  // Both settle with at most a small overshoot: lively, never wobbly.
+  spring: { damping: 24, stiffness: 200, mass: 0.9 },
+  springBouncy: { damping: 18, stiffness: 240, mass: 0.8 },
   sheenMs: 3400,
 } as const;
 

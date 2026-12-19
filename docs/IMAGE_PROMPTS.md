@@ -58,7 +58,7 @@ Mobile app splash screen, portrait 1284x2778. Deep maroon-to-black background (#
 Google Play feature graphic, exactly 1024x500, landscape. Left side: elegant gold serif wordmark "Trick Master" with the tagline "The card game that trains your brain" beneath it. Right side: a round royal table seen at an angle, with gold-edged playing cards showing big numbers fanned across it, and three or four stylish silhouettes of friends around it, one confidently laying down a card. A glowing gold brain emblem floats above the table. Royal Mughal luxury style, deep maroon-to-black background, subtle jali lattice, polished gold accents, premium and modern. Keep all text inside the middle 80%. No poker chips, coins, dice or money.
 ```
 
-Bangla tagline: **"তাসে খেলো, বুদ্ধি বাড়াও"** ("Play cards, grow your brain"). ChatGPT often misspells Bengali letters, so check every letter. Or ask it to leave the space empty and I'll add the Bangla text myself.
+Bangla tagline: **"কার্ডে খেলো, বুদ্ধি বাড়াও"** ("Play cards, grow your brain"). ChatGPT often misspells Bengali letters, so check every letter. Or ask it to leave the space empty and I'll add the Bangla text myself.
 
 ## 5. Store screenshot backgrounds
 

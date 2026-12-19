@@ -283,7 +283,7 @@ export default function LeaderboardScreen() {
         />
       </View>
 
-      <Modal visible={ceremony} transparent animationType="fade" onRequestClose={() => setCeremony(false)}>
+      <Modal visible={ceremony} transparent animationType="fade" onRequestClose={() => setCeremony(false)} statusBarTranslucent navigationBarTranslucent>
         <View style={styles.ceremony}>
           <LinearGradient colors={["rgba(18,4,10,0.6)", "rgba(58,15,29,0.97)", palette.night]} style={StyleSheet.absoluteFill} />
           <ScrollView contentContainerStyle={{ paddingTop: insets.top + space.xl, paddingBottom: insets.bottom + space.xl, paddingHorizontal: space.lg }}>

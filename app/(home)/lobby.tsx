@@ -46,6 +46,7 @@ import {
 import { colors, fonts, gradients, palette, radius, shadow, space } from "@/theme/tokens";
 import { useT } from "@/lib/i18n";
 import { tutorialDonePref, usePref } from "@/lib/prefs";
+import { SafetySheet, type SafetyTarget } from "@/components/SafetySheet";
 
 
 export default function LobbyScreen() {
@@ -57,6 +58,7 @@ export default function LobbyScreen() {
   const insets = useSafeAreaInsets();
 
   const [rooms, setRooms] = useState<Room[]>([]);
+  const [safety, setSafety] = useState<SafetyTarget | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -65,7 +67,7 @@ export default function LobbyScreen() {
   const [showPractice, setShowPractice] = useState(false);
   const [practiceBots, setPracticeBots] = useState(3);
   const [practiceRounds, setPracticeRounds] = useState(3);
-  const [practiceRoast, setPracticeRoast] = useState(true);
+  const [practiceRoast, setPracticeRoast] = useState(false);
   const [practiceChallenges, setPracticeChallenges] = useState(true);
   const [startingPractice, setStartingPractice] = useState(false);
   const [tutorialDone, setTutorialDone] = usePref(tutorialDonePref);
@@ -74,7 +76,8 @@ export default function LobbyScreen() {
   const [isPrivate, setIsPrivate] = useState(false);
   // Roast moments: follows "private" (friends) until the player sets it.
   const [roastChoice, setRoastChoice] = useState<boolean | null>(null);
-  const roastMode = roastChoice ?? isPrivate;
+  // Off unless the host turns it on.
+  const roastMode = roastChoice ?? false;
   const [challengeMode, setChallengeMode] = useState(true);
   const [createPassword, setCreatePassword] = useState("");
   const [cardsPerPlayer, setCardsPerPlayer] = useState(10);
@@ -250,7 +253,19 @@ export default function LobbyScreen() {
   };
   const renderRoom = ({ item, index }: { item: Room; index: number }) => (
     <Rise index={Math.min(index, 8)} delay={260}>
-      <RoomCard room={item} onPress={() => handleRoomPress(item)} />
+      <RoomCard
+        room={item}
+        onPress={() => handleRoomPress(item)}
+        onMore={() =>
+          setSafety({
+            room: { id: item.id, name: item.name },
+            person:
+              item.creator_id === user?.id
+                ? undefined
+                : { id: item.creator_id, name: item.room_players?.find((p) => p.clerk_user_id === item.creator_id)?.username ?? t("the host", "হোস্ট") },
+          })
+        }
+      />
     </Rise>
   );
 
@@ -258,10 +273,10 @@ export default function LobbyScreen() {
     <View style={{ gap: space.xl }}>
       {/* Greeting */}
       <Rise style={styles.header}>
-        <Pressable onPress={() => router.push("/(home)/settings")} style={styles.userRow} accessibilityLabel="Profile and settings">
+        <Pressable onPress={() => router.push("/(home)/settings")} style={styles.userRow} accessibilityLabel={t("Profile and settings", "প্রোফাইল ও সেটিংস")}>
           <Avatar name={displayName} uri={user?.imageUrl} size={46} />
           <View>
-            <Caps>Welcome back</Caps>
+            <Caps>{t("Welcome back", "আবার স্বাগতম")}</Caps>
             <RText variant="heading" numberOfLines={1} style={{ maxWidth: 200 }}>
               {displayName}
             </RText>
@@ -393,6 +408,7 @@ export default function LobbyScreen() {
 
   return (
     <RoyalBackground>
+      <SafetySheet target={safety} onClose={() => setSafety(null)} onBlocked={() => fetchRooms()} />
       <FlatList
         data={rooms}
         keyExtractor={(item) => item.id}
@@ -424,13 +440,19 @@ export default function LobbyScreen() {
           ) : fetchError ? (
             <Rise style={styles.empty}>
               <Medallion size={78} icon="cloud-offline-outline" spin={false} />
-              <RText variant="heading">{t("Can't reach the table", "টেবিলে পৌঁছানো যাচ্ছে না")}</RText>
+              <RText variant="heading" align="center">{t("Couldn't load the tables", "টেবিলগুলো আনা গেল না")}</RText>
               <RText variant="bodySmall" color={colors.danger} align="center">
                 {fetchError}
               </RText>
-              <RText variant="bodySmall" color={palette.textMuted} align="center">
-                {t("Pull down to try again.", "আবার চেষ্টা করতে নিচে টানো।")}
-              </RText>
+              <RoyalButton
+                label={t("Try again", "আবার চেষ্টা করো")}
+                variant="ghost"
+                onPress={() => {
+                  setLoading(true);
+                  fetchRooms();
+                }}
+                style={{ alignSelf: "stretch" }}
+              />
             </Rise>
           ) : (
             <Rise style={styles.empty} delay={260}>
@@ -550,7 +572,7 @@ export default function LobbyScreen() {
           </View>
           <View style={styles.stepperRow}>
             <View style={{ flex: 1, gap: 7 }}>
-              <Caps>{t("Cards each", "জনপ্রতি তাস")}</Caps>
+              <Caps>{t("Cards each", "জনপ্রতি কার্ড")}</Caps>
               <Stepper value={cardsPerPlayer} onChange={setCardsPerPlayer} min={10} max={15} />
             </View>
             <View style={{ flex: 1, gap: 7 }}>
@@ -595,7 +617,7 @@ export default function LobbyScreen() {
 }
 
 /** One open table in the lobby list. */
-function RoomCard({ room, onPress }: { room: Room; onPress: () => void }) {
+function RoomCard({ room, onPress, onMore }: { room: Room; onPress: () => void; onMore: () => void }) {
   const t = useT();
   const locked = room.is_private ?? !!room.password;
   const seated = room.room_players?.length;
@@ -606,7 +628,8 @@ function RoomCard({ room, onPress }: { room: Room; onPress: () => void }) {
         onPress();
       }}
       accessibilityRole="button"
-      accessibilityLabel={`${locked ? "Private table" : "Table"} ${room.name}`}
+      onLongPress={onMore}
+      accessibilityLabel={`${locked ? t("Private table", "প্রাইভেট টেবিল") : t("Table", "টেবিল")} ${room.name}`}
       style={({ pressed }) => [{ transform: [{ scale: pressed ? 0.98 : 1 }] }]}
     >
       <GlassPanel radius={radius.xl} style={styles.room}>
@@ -625,12 +648,12 @@ function RoomCard({ room, onPress }: { room: Room; onPress: () => void }) {
                 </RText>
               </Chip>
             )}
-            <Meta icon="layers-outline" text={t(`${room.cards_per_player} cards`, `${room.cards_per_player} তাস`)} />
+            <Meta icon="layers-outline" text={t(`${room.cards_per_player} cards`, `${room.cards_per_player} কার্ড`)} />
             <Meta icon="repeat-outline" text={t(`${room.total_rounds} ${room.total_rounds === 1 ? "round" : "rounds"}`, `${room.total_rounds} রাউন্ড`)} />
             {seated !== undefined && <Meta icon="people-outline" text={`${seated}/10`} />}
           </View>
         </View>
-        <Ionicons name="chevron-forward" size={18} color={palette.gold400} />
+        <IconButton icon="ellipsis-horizontal" size={32} label={t("Report or block", "রিপোর্ট বা ব্লক")} onPress={onMore} />
       </GlassPanel>
     </Pressable>
   );

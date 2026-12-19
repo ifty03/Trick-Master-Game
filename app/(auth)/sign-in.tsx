@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { useOAuth, useSignIn } from "@clerk/expo";
+import { AppleSignInButton } from "@/components/AppleSignInButton";
 import { Link, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
@@ -91,7 +92,7 @@ export default function SignInScreen() {
               setGeneralError(sendRes.error.longMessage || sendRes.error.message || tNow("Failed to send SMS code.", "SMS কোড পাঠানো গেল না।"));
             }
           } else {
-            setGeneralError(`MFA verification strategy not supported. Factors: ${JSON.stringify(signIn.supportedSecondFactors)}`);
+            setGeneralError(tNow("This account needs a sign-in method the app doesn't support yet.", "এই অ্যাকাউন্টের যাচাইয়ের উপায়টা অ্যাপে এখনো নেই।"));
           }
         }
       } else {
@@ -259,6 +260,7 @@ export default function SignInScreen() {
       <ErrorBanner message={generalError} />
       <RoyalButton label={t("Continue", "এগিয়ে যাও")} onPress={handleSignIn} disabled={!email || !password} loading={busy} />
       <Divider label={t("or", "অথবা")} />
+      <AppleSignInButton mode="sign-in" onError={setGeneralError} />
       <RoyalButton
         label={t("Continue with Google", "Google দিয়ে এগোও")}
         variant="ghost"

@@ -49,7 +49,7 @@ export function Pop({
   style?: StyleProp<ViewStyle>;
 }) {
   const reduced = useReducedMotion();
-  const entering = reduced ? FadeIn.duration(150) : ZoomIn.delay(delay).springify().damping(12).stiffness(200);
+  const entering = reduced ? FadeIn.duration(150) : ZoomIn.delay(delay).duration(260).easing(Easing.out(Easing.cubic));
   return (
     <Animated.View entering={entering} style={style}>
       {children}

@@ -49,7 +49,7 @@ export function PlayingCard({
     const to = faceUp ? 0 : 180;
     flip.value = reduced
       ? withTiming(to, { duration: 0 })
-      : withDelay(flipDelay, withSpring(to, { damping: 14, stiffness: 120, mass: 0.9 }));
+      : withDelay(flipDelay, withSpring(to, { damping: 20, stiffness: 140, mass: 0.9 }));
   }, [faceUp, flipDelay, reduced, flip]);
 
   const frontStyle = useAnimatedStyle(() => ({

@@ -178,7 +178,7 @@ export function Stamp({
   const s = useSharedValue(reduced ? 1 : 0);
   useEffect(() => {
     if (reduced) return;
-    const t = setTimeout(() => (s.value = withSpring(1, { damping: 9, stiffness: 260 })), delay);
+    const t = setTimeout(() => (s.value = withSpring(1, { damping: 18, stiffness: 240 })), delay);
     return () => clearTimeout(t);
   }, [delay, reduced, s]);
   const st = useAnimatedStyle(() => ({

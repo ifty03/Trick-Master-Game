@@ -29,7 +29,7 @@ export function EmoteBar({ onSend }: { onSend: (id: EmoteId) => void }) {
       {open && (
         <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(140)} style={styles.tray}>
           {EMOTES.map((e, i) => (
-            <Animated.View key={e.id} entering={ZoomIn.delay(i * 25).springify().damping(12)}>
+            <Animated.View key={e.id} entering={ZoomIn.delay(i * 25).duration(200)}>
               <Pressable
                 onPress={() => send(e.id)}
                 accessibilityRole="button"

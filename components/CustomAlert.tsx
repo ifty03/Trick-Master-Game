@@ -39,6 +39,8 @@ export default function CustomAlert({
       transparent
       animationType="fade"
       onRequestClose={onClose}
+      statusBarTranslucent
+      navigationBarTranslucent
     >
       <View style={styles.overlay}>
         <View style={styles.card}>

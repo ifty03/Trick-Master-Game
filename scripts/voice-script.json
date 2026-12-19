@@ -1,0 +1,602 @@
+{
+ "bn": [
+  [
+   {
+    "line": "yourTurnBid",
+    "text": "তোমার ডাক কত?",
+    "say": "[playful] তোমার ডাক কত?"
+   },
+   {
+    "line": "yourTurnBid",
+    "text": "ডাক দাও, দেখি কত সাহস!",
+    "say": "[playful] ডাক দাও, দেখি কত সাহস!"
+   },
+   {
+    "line": "yourTurnPlay",
+    "text": "কি রে, চাল দে!",
+    "say": "[impatient, teasing] কি রে, চাল দে!"
+   },
+   {
+    "line": "yourTurnPlay",
+    "text": "তোর দান, তাড়াতাড়ি!",
+    "say": "[impatient, teasing] তোর দান, তাড়াতাড়ি!"
+   },
+   {
+    "line": "yourTurnPlay",
+    "text": "এবার তোমার চাল।",
+    "say": "[impatient, teasing] এবার তোমার চাল।"
+   },
+   {
+    "line": "youDeal",
+    "text": "এবার তুমি কার্ড বাটো!",
+    "say": "[cheerful] এবার তুমি কার্ড বাটো!"
+   },
+   {
+    "line": "youDeal",
+    "text": "কার্ড বাটো, নিজেরে ভালো কার্ড দিও!",
+    "say": "[cheerful] কার্ড বাটো, নিজেরে ভালো কার্ড দিও!"
+   },
+   {
+    "line": "otherDeals",
+    "text": "কার্ড বাটা হচ্ছে।",
+    "say": "[casual] কার্ড বাটা হচ্ছে।"
+   },
+   {
+    "line": "bigBid",
+    "text": "বাপ রে, এত বড় ডাক!",
+    "say": "[shocked] বাপ রে, এত বড় ডাক!"
+   },
+   {
+    "line": "zeroBid",
+    "text": "শূন্য ডাক! ভয় পেল নাকি?",
+    "say": "[teasing] শূন্য ডাক! ভয় পেল নাকি?"
+   },
+   {
+    "line": "playStarts",
+    "text": "ডাক শেষ, খেলা শুরু!",
+    "say": "[excited] ডাক শেষ, খেলা শুরু!"
+   },
+   {
+    "line": "playStarts",
+    "text": "চলো, যুদ্ধ শুরু!",
+    "say": "[excited] চলো, যুদ্ধ শুরু!"
+   },
+   {
+    "line": "bigCard",
+    "text": "ওরে বাবা, কী কার্ড!",
+    "say": "[amazed] ওরে বাবা, কী কার্ড!"
+   },
+   {
+    "line": "youWonTrick",
+    "text": "ঝাক্কাস!",
+    "say": "[excited] ঝাক্কাস!"
+   },
+   {
+    "line": "youWonTrick",
+    "text": "দেখলি তো?",
+    "say": "[excited] দেখলি তো?"
+   }
+  ],
+  [
+   {
+    "line": "youWonTrick",
+    "text": "এইটা আমার!",
+    "say": "[excited] এইটা আমার!"
+   },
+   {
+    "line": "otherWonTrick",
+    "text": "নিয়ে গেল!",
+    "say": "[mock disappointed] নিয়ে গেল!"
+   },
+   {
+    "line": "roundMade",
+    "text": "সাবাশ! ডাক মিলে গেছে!",
+    "say": "[proud, cheering] সাবাশ! ডাক মিলে গেছে!"
+   },
+   {
+    "line": "roundMade",
+    "text": "দারুণ খেলা!",
+    "say": "[proud, cheering] দারুণ খেলা!"
+   },
+   {
+    "line": "roundMissed",
+    "text": "হইলো না মামা, হইলো না!",
+    "say": "[laughs] [teasing] হইলো না মামা, হইলো না!"
+   },
+   {
+    "line": "roundMissed",
+    "text": "আহা রে, ডাক মিলল না।",
+    "say": "[laughs] [teasing] আহা রে, ডাক মিলল না।"
+   },
+   {
+    "line": "gameWon",
+    "text": "রাজা তুমি!",
+    "say": "[cheering, triumphant] রাজা তুমি!"
+   },
+   {
+    "line": "gameWon",
+    "text": "চ্যাম্পিয়ন! সবাইকে হারিয়ে দিলে!",
+    "say": "[cheering, triumphant] চ্যাম্পিয়ন! সবাইকে হারিয়ে দিলে!"
+   },
+   {
+    "line": "lastPlace",
+    "text": "তুই তো ডুবে গেছিস!",
+    "say": "[laughs] [mocking] তুই তো ডুবে গেছিস!"
+   },
+   {
+    "line": "lastPlace",
+    "text": "পরের বার, মামা, পরের বার!",
+    "say": "[laughs] [mocking] পরের বার, মামা, পরের বার!"
+   },
+   {
+    "line": "roastStart",
+    "text": "ধরা খেয়েছে!",
+    "say": "[mischievous] ধরা খেয়েছে!"
+   },
+   {
+    "line": "roastStart",
+    "text": "ধরো ওকে!",
+    "say": "[mischievous] ধরো ওকে!"
+   },
+   {
+    "line": "nicknameGiven",
+    "text": "নতুন নাম পাওয়া গেল!",
+    "say": "[laughs] নতুন নাম পাওয়া গেল!"
+   },
+   {
+    "line": "revenge",
+    "text": "প্রতিশোধ নেবো!",
+    "say": "[dramatic, determined] প্রতিশোধ নেবো!"
+   },
+   {
+    "line": "revenge",
+    "text": "দাঁড়া, দেখাচ্ছি মজা!",
+    "say": "[dramatic, determined] দাঁড়া, দেখাচ্ছি মজা!"
+   }
+  ],
+  [
+   {
+    "line": "lastPlaceCeremony",
+    "text": "শেষের রাজাকে সবাই সালাম করো!",
+    "say": "[mock royal announcement] শেষের রাজাকে সবাই সালাম করো!"
+   },
+   {
+    "line": "lastPlaceCeremony",
+    "text": "এই হলো আজকের শেষের রাজা!",
+    "say": "[mock royal announcement] এই হলো আজকের শেষের রাজা!"
+   },
+   {
+    "line": "challengeOpen",
+    "text": "চ্যালেঞ্জ দেওয়ার সময়!",
+    "say": "[dramatic] চ্যালেঞ্জ দেওয়ার সময়!"
+   },
+   {
+    "line": "challengeOpen",
+    "text": "কে কাকে ধরবে?",
+    "say": "[dramatic] কে কাকে ধরবে?"
+   },
+   {
+    "line": "challengeThrown",
+    "text": "চ্যালেঞ্জ দেওয়া হলো!",
+    "say": "[dramatic] চ্যালেঞ্জ দেওয়া হলো!"
+   },
+   {
+    "line": "challengeYou",
+    "text": "তোমাকে চ্যালেঞ্জ দিয়েছে! নেবে?",
+    "say": "[provoking] তোমাকে চ্যালেঞ্জ দিয়েছে! নেবে?"
+   },
+   {
+    "line": "challengeAccepted",
+    "text": "লড়াই শুরু!",
+    "say": "[hyped] লড়াই শুরু!"
+   },
+   {
+    "line": "challengeAccepted",
+    "text": "এবার দেখা যাবে কে আসল ওস্তাদ!",
+    "say": "[hyped] এবার দেখা যাবে কে আসল ওস্তাদ!"
+   },
+   {
+    "line": "chickenOut",
+    "text": "কক কক কক! ভয় পেয়ে পালালো!",
+    "say": "[laughs hard] [mocking] কক কক কক! ভয় পেয়ে পালালো!"
+   },
+   {
+    "line": "emoteFire",
+    "text": "আগুন!",
+    "say": "[hyped] আগুন!"
+   },
+   {
+    "line": "emoteFire",
+    "text": "জ্বলছে!",
+    "say": "[hyped] জ্বলছে!"
+   },
+   {
+    "line": "emoteLaugh",
+    "text": "হা হা হা!",
+    "say": "[laughs] হা হা হা!"
+   },
+   {
+    "line": "emoteLaugh",
+    "text": "মজা পাইলাম!",
+    "say": "[laughs] মজা পাইলাম!"
+   },
+   {
+    "line": "emoteCry",
+    "text": "হায় হায়!",
+    "say": "[fake crying] হায় হায়!"
+   },
+   {
+    "line": "emoteCry",
+    "text": "কান্না পাচ্ছে!",
+    "say": "[fake crying] কান্না পাচ্ছে!"
+   }
+  ],
+  [
+   {
+    "line": "emoteClown",
+    "text": "জোকার!",
+    "say": "[mocking] জোকার!"
+   },
+   {
+    "line": "emoteClown",
+    "text": "সার্কাস চলছে!",
+    "say": "[mocking] সার্কাস চলছে!"
+   },
+   {
+    "line": "emoteClap",
+    "text": "দারুণ!",
+    "say": "[impressed] দারুণ!"
+   },
+   {
+    "line": "emoteClap",
+    "text": "সাবাশ!",
+    "say": "[impressed] সাবাশ!"
+   },
+   {
+    "line": "emoteAngry",
+    "text": "মেজাজ খারাপ!",
+    "say": "[annoyed] মেজাজ খারাপ!"
+   },
+   {
+    "line": "emoteAngry",
+    "text": "রাগ উঠছে!",
+    "say": "[annoyed] রাগ উঠছে!"
+   },
+   {
+    "line": "emoteThink",
+    "text": "হুম্‌ম…",
+    "say": "[thinking] হুম্‌ম…"
+   },
+   {
+    "line": "emoteThink",
+    "text": "ভাবতে দাও!",
+    "say": "[thinking] ভাবতে দাও!"
+   },
+   {
+    "line": "emotePray",
+    "text": "দোয়া করো!",
+    "say": "[pleading] দোয়া করো!"
+   },
+   {
+    "line": "emotePray",
+    "text": "আল্লাহ বাঁচাও!",
+    "say": "[pleading] আল্লাহ বাঁচাও!"
+   },
+   {
+    "line": "gameOver",
+    "text": "খেলা শেষ!",
+    "say": "[announcer voice] খেলা শেষ!"
+   },
+   {
+    "line": "roastHit",
+    "text": "উফ!",
+    "say": "[pained] উফ!"
+   },
+   {
+    "line": "roastHit",
+    "text": "লাগছে রে!",
+    "say": "[pained] লাগছে রে!"
+   }
+  ]
+ ],
+ "en": [
+  [
+   {
+    "line": "yourTurnBid",
+    "text": "Your call. How many?",
+    "say": "[playful] Your call. How many?"
+   },
+   {
+    "line": "yourTurnBid",
+    "text": "Time to bid. Show some nerve!",
+    "say": "[playful] Time to bid. Show some nerve!"
+   },
+   {
+    "line": "yourTurnPlay",
+    "text": "Your move!",
+    "say": "[impatient, teasing] Your move!"
+   },
+   {
+    "line": "yourTurnPlay",
+    "text": "Come on, play a card!",
+    "say": "[impatient, teasing] Come on, play a card!"
+   },
+   {
+    "line": "yourTurnPlay",
+    "text": "Your turn.",
+    "say": "[impatient, teasing] Your turn."
+   },
+   {
+    "line": "youDeal",
+    "text": "You're dealing!",
+    "say": "[cheerful] You're dealing!"
+   },
+   {
+    "line": "youDeal",
+    "text": "Deal them out. Keep the good ones!",
+    "say": "[cheerful] Deal them out. Keep the good ones!"
+   },
+   {
+    "line": "otherDeals",
+    "text": "Cards are coming out!",
+    "say": "[casual] Cards are coming out!"
+   },
+   {
+    "line": "bigBid",
+    "text": "That's a big bid!",
+    "say": "[shocked] That's a big bid!"
+   },
+   {
+    "line": "zeroBid",
+    "text": "Zero! Playing it safe!",
+    "say": "[teasing] Zero! Playing it safe!"
+   },
+   {
+    "line": "playStarts",
+    "text": "Bids are in. Let's play!",
+    "say": "[excited] Bids are in. Let's play!"
+   },
+   {
+    "line": "playStarts",
+    "text": "Game on!",
+    "say": "[excited] Game on!"
+   },
+   {
+    "line": "bigCard",
+    "text": "Whoa, what a card!",
+    "say": "[amazed] Whoa, what a card!"
+   },
+   {
+    "line": "youWonTrick",
+    "text": "Nice!",
+    "say": "[excited] Nice!"
+   },
+   {
+    "line": "youWonTrick",
+    "text": "Got it!",
+    "say": "[excited] Got it!"
+   }
+  ],
+  [
+   {
+    "line": "youWonTrick",
+    "text": "That one's yours!",
+    "say": "[excited] That one's yours!"
+   },
+   {
+    "line": "otherWonTrick",
+    "text": "Taken!",
+    "say": "[mock disappointed] Taken!"
+   },
+   {
+    "line": "roundMade",
+    "text": "Spot on! Bid made!",
+    "say": "[proud, cheering] Spot on! Bid made!"
+   },
+   {
+    "line": "roundMade",
+    "text": "Great round!",
+    "say": "[proud, cheering] Great round!"
+   },
+   {
+    "line": "roundMissed",
+    "text": "So close! Missed it.",
+    "say": "[laughs] [teasing] So close! Missed it."
+   },
+   {
+    "line": "roundMissed",
+    "text": "Oh no, not this time.",
+    "say": "[laughs] [teasing] Oh no, not this time."
+   },
+   {
+    "line": "gameWon",
+    "text": "You're the king!",
+    "say": "[cheering, triumphant] You're the king!"
+   },
+   {
+    "line": "gameWon",
+    "text": "Champion! You beat them all!",
+    "say": "[cheering, triumphant] Champion! You beat them all!"
+   },
+   {
+    "line": "lastPlace",
+    "text": "Ouch, last place!",
+    "say": "[laughs] [mocking] Ouch, last place!"
+   },
+   {
+    "line": "lastPlace",
+    "text": "Next time, next time!",
+    "say": "[laughs] [mocking] Next time, next time!"
+   },
+   {
+    "line": "roastStart",
+    "text": "Got caught!",
+    "say": "[mischievous] Got caught!"
+   },
+   {
+    "line": "roastStart",
+    "text": "Get them!",
+    "say": "[mischievous] Get them!"
+   },
+   {
+    "line": "nicknameGiven",
+    "text": "New nickname unlocked!",
+    "say": "[laughs] New nickname unlocked!"
+   },
+   {
+    "line": "revenge",
+    "text": "I'll get my revenge!",
+    "say": "[dramatic, determined] I'll get my revenge!"
+   },
+   {
+    "line": "revenge",
+    "text": "Just you wait!",
+    "say": "[dramatic, determined] Just you wait!"
+   }
+  ],
+  [
+   {
+    "line": "lastPlaceCeremony",
+    "text": "All hail the King of Last Place!",
+    "say": "[mock royal announcement] All hail the King of Last Place!"
+   },
+   {
+    "line": "lastPlaceCeremony",
+    "text": "Here's today's King of Last Place!",
+    "say": "[mock royal announcement] Here's today's King of Last Place!"
+   },
+   {
+    "line": "challengeOpen",
+    "text": "Challenge time!",
+    "say": "[dramatic] Challenge time!"
+   },
+   {
+    "line": "challengeOpen",
+    "text": "Who will call out whom?",
+    "say": "[dramatic] Who will call out whom?"
+   },
+   {
+    "line": "challengeThrown",
+    "text": "A challenge has been thrown!",
+    "say": "[dramatic] A challenge has been thrown!"
+   },
+   {
+    "line": "challengeYou",
+    "text": "You've been challenged!",
+    "say": "[provoking] You've been challenged!"
+   },
+   {
+    "line": "challengeAccepted",
+    "text": "It's on!",
+    "say": "[hyped] It's on!"
+   },
+   {
+    "line": "challengeAccepted",
+    "text": "Now we'll see who's the real master!",
+    "say": "[hyped] Now we'll see who's the real master!"
+   },
+   {
+    "line": "chickenOut",
+    "text": "Bawk bawk! Too scared!",
+    "say": "[laughs hard] [mocking] Bawk bawk! Too scared!"
+   },
+   {
+    "line": "emoteFire",
+    "text": "On fire!",
+    "say": "[hyped] On fire!"
+   },
+   {
+    "line": "emoteFire",
+    "text": "Hot hot hot!",
+    "say": "[hyped] Hot hot hot!"
+   },
+   {
+    "line": "emoteLaugh",
+    "text": "Ha ha ha!",
+    "say": "[laughs] Ha ha ha!"
+   },
+   {
+    "line": "emoteLaugh",
+    "text": "That's hilarious!",
+    "say": "[laughs] That's hilarious!"
+   },
+   {
+    "line": "emoteCry",
+    "text": "Oh no!",
+    "say": "[fake crying] Oh no!"
+   },
+   {
+    "line": "emoteCry",
+    "text": "I could cry!",
+    "say": "[fake crying] I could cry!"
+   }
+  ],
+  [
+   {
+    "line": "emoteClown",
+    "text": "What a clown!",
+    "say": "[mocking] What a clown!"
+   },
+   {
+    "line": "emoteClown",
+    "text": "Circus time!",
+    "say": "[mocking] Circus time!"
+   },
+   {
+    "line": "emoteClap",
+    "text": "Brilliant!",
+    "say": "[impressed] Brilliant!"
+   },
+   {
+    "line": "emoteClap",
+    "text": "Well played!",
+    "say": "[impressed] Well played!"
+   },
+   {
+    "line": "emoteAngry",
+    "text": "Not happy!",
+    "say": "[annoyed] Not happy!"
+   },
+   {
+    "line": "emoteAngry",
+    "text": "Grrr!",
+    "say": "[annoyed] Grrr!"
+   },
+   {
+    "line": "emoteThink",
+    "text": "Hmmm…",
+    "say": "[thinking] Hmmm…"
+   },
+   {
+    "line": "emoteThink",
+    "text": "Let me think!",
+    "say": "[thinking] Let me think!"
+   },
+   {
+    "line": "emotePray",
+    "text": "Fingers crossed!",
+    "say": "[pleading] Fingers crossed!"
+   },
+   {
+    "line": "emotePray",
+    "text": "Please, please!",
+    "say": "[pleading] Please, please!"
+   },
+   {
+    "line": "gameOver",
+    "text": "That's the game!",
+    "say": "[announcer voice] That's the game!"
+   },
+   {
+    "line": "roastHit",
+    "text": "Oof!",
+    "say": "[pained] Oof!"
+   },
+   {
+    "line": "roastHit",
+    "text": "Ouch!",
+    "say": "[pained] Ouch!"
+   }
+  ]
+ ]
+}
