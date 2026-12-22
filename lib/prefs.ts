@@ -7,6 +7,8 @@ export interface Pref<T> {
   get: () => T;
   set: (v: T) => void;
   subscribe: (l: () => void) => () => void;
+  /** Settles once the saved value has been read; before that, get() is the default. */
+  ready: Promise<void>;
 }
 
 function createPref<T>(key: string, initial: T): Pref<T> {
@@ -14,7 +16,7 @@ function createPref<T>(key: string, initial: T): Pref<T> {
   const listeners = new Set<() => void>();
   const emit = () => listeners.forEach((l) => l());
 
-  AsyncStorage.getItem(key)
+  const ready = AsyncStorage.getItem(key)
     .then((raw) => {
       if (raw === null) return;
       value = JSON.parse(raw) as T;
@@ -23,6 +25,7 @@ function createPref<T>(key: string, initial: T): Pref<T> {
     .catch(() => {});
 
   return {
+    ready,
     get: () => value,
     set: (v: T) => {
       value = v;
@@ -54,6 +57,9 @@ export const voiceMutedPref = createPref<boolean>("pref.voiceMuted", false);
 export const languagePref = createPref<"en" | "bn">("pref.language", "en");
 /** The announcer's language, apart from the app's: Bangla is the default voice. */
 export const announcerLanguagePref = createPref<"en" | "bn">("pref.announcerLanguage", "bn");
+/** How well the bots play in practice games: the last level picked. */
+export type BotLevel = "easy" | "normal" | "hard";
+export const botLevelPref = createPref<BotLevel>("pref.botLevel", "normal");
 /** Show "safe / bold" bid suggestions from your hand while bidding. */
 export const bidHintsPref = createPref<boolean>("pref.bidHints", true);
 /** Soft tabla and sitar loop in the background. Off by default. */

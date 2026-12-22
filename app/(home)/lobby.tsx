@@ -49,7 +49,8 @@ import { useFriendRequestCount } from "@/lib/friends";
 import { loadMyRating, type MyRating } from "@/lib/ratings";
 import { loadLiveTables, type LiveTable } from "@/lib/watch";
 import { TierBadge } from "@/components/TierBadge";
-import { tutorialDonePref, usePref } from "@/lib/prefs";
+import { botLevelPref, tutorialDonePref, usePref } from "@/lib/prefs";
+import { BotLevelPicker } from "@/components/BotLevelPicker";
 import { SafetySheet, type SafetyTarget } from "@/components/SafetySheet";
 
 
@@ -81,6 +82,7 @@ export default function LobbyScreen() {
   const [showPractice, setShowPractice] = useState(false);
   const [practiceBots, setPracticeBots] = useState(3);
   const [practiceRounds, setPracticeRounds] = useState(3);
+  const [botLevel, setBotLevel] = usePref(botLevelPref);
   const [practiceRoast, setPracticeRoast] = useState(true);
   const [practiceChallenges, setPracticeChallenges] = useState(true);
   const [startingPractice, setStartingPractice] = useState(false);
@@ -208,13 +210,13 @@ export default function LobbyScreen() {
     }
   };
 
-  /** The guided first game: two bots, two short rounds, no roasts or challenges. */
+  /** The guided first game: two easy bots, two short rounds, no roasts or challenges. */
   const startTutorial = async () => {
     setStartingTutorial(true);
     try {
       const data = await apiFetch<{ room: Room }>("/rooms/practice", {
         method: "POST",
-        body: JSON.stringify({ username: displayName, bots: 2, cards_per_player: 10, total_rounds: 2, roast_mode: false, challenge_mode: false }),
+        body: JSON.stringify({ username: displayName, bots: 2, cards_per_player: 10, total_rounds: 2, roast_mode: false, challenge_mode: false, bot_level: "easy" }),
       });
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       router.push(`/(home)/game/${data.room.id}?tutorial=1` as never);
@@ -233,6 +235,7 @@ export default function LobbyScreen() {
         body: JSON.stringify({
           username: displayName,
           bots: practiceBots,
+          bot_level: botLevel,
           total_rounds: practiceRounds,
           roast_mode: practiceRoast,
           challenge_mode: practiceChallenges,
@@ -582,6 +585,7 @@ export default function LobbyScreen() {
               <Stepper value={practiceRounds} onChange={setPracticeRounds} min={1} max={10} />
             </View>
           </View>
+          <BotLevelPicker value={botLevel} onChange={setBotLevel} />
           <View style={styles.settingRow}>
             <RText variant="label" style={{ flex: 1 }}>{t("Roast mode 🩴", "রোস্ট মোড 🩴")}</RText>
             <Toggle value={practiceRoast} onChange={setPracticeRoast} />

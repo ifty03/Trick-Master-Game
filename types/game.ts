@@ -23,6 +23,8 @@ export interface Room {
   challenge_mode?: boolean;
   /** Practice game against bots. */
   practice?: boolean;
+  /** Practice games: how well the bots play. */
+  bot_level?: "easy" | "normal" | "hard";
   /** Only the host's friends (and invited players) can see and join it. */
   friends_only?: boolean;
   /** Others may watch the game (the host can turn it off). */
