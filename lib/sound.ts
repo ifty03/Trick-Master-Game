@@ -84,6 +84,30 @@ export function playSound(name: SoundName, opts: { volume?: number; delayMs?: nu
   else go();
 }
 
+/** Settles when the sound can start without a delay, or after `maxMs` at the latest. */
+export async function soundReady(name: SoundName, maxMs: number) {
+  const pool = poolFor(name);
+  const until = Date.now() + maxMs;
+  while (pool.some((p) => !p.isLoaded) && Date.now() < until) await new Promise((r) => setTimeout(r, 20));
+}
+
+/** Fade a sound out quickly, e.g. when its animation is skipped. */
+export function fadeOutSound(name: SoundName) {
+  const playing = (pools.get(name) ?? []).filter((p) => p.playing);
+  [0.6, 0.35, 0.15, 0].forEach((share, i) =>
+    setTimeout(() => {
+      for (const p of playing) {
+        try {
+          p.volume = share;
+          if (share === 0) p.pause();
+        } catch {
+          // already gone
+        }
+      }
+    }, i * 45),
+  );
+}
+
 /** Play the deal: one flick per card, quickly, as the hand fans in. */
 export function playDeal(cards: number, spacingMs = 70) {
   for (let i = 0; i < Math.min(cards, 15); i++) playSound("deal", { delayMs: i * spacingMs, volume: 0.8 });

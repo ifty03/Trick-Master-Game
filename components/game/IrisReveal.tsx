@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
-import { Caps, GoldText, Medallion, useReducedMotion } from "@/components/royal";
+import { Caps, GoldText, LogoMark, useReducedMotion } from "@/components/royal";
 import { motion, palette } from "@/theme/tokens";
 
 export function IrisReveal({ title, subtitle }: { title?: string; subtitle?: string }) {
@@ -41,7 +41,7 @@ export function IrisReveal({ title, subtitle }: { title?: string; subtitle?: str
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.curtain, curtain]}>
       <Animated.View style={[styles.ring, ring]} />
       <Animated.View style={[styles.mark, mark]}>
-        <Medallion size={90} spin={false} />
+        <LogoMark size={96} />
         {title && (
           <GoldText variant="title" align="center" sheen={false}>
             {title}

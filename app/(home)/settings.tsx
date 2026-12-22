@@ -22,6 +22,7 @@ import {
   GlassPanel,
   GoldText,
   JaliPattern,
+  LogoMark,
   Rise,
   RoyalBackground,
   RoyalButton,
@@ -342,7 +343,10 @@ export default function SettingsScreen() {
             </GlassPanel>
           </Rise>
 
-          <RText variant="bodySmall" color={palette.textFaint} align="center" style={{ marginTop: space.md }}>
+          <View style={{ alignItems: "center", marginTop: space.lg }}>
+            <LogoMark size={64} />
+          </View>
+          <RText variant="bodySmall" color={palette.textFaint} align="center">
             Trick Master · version {Constants.expoConfig?.version ?? "—"}
           </RText>
         </ScrollView>

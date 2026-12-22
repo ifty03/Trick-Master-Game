@@ -6,13 +6,14 @@ import { palette, space } from "@/theme/tokens";
 import { RoyalBackground } from "./Background";
 import { GlassPanel } from "./GlassPanel";
 import { ArchOutline } from "./Ornaments";
+import { Logo } from "./Logo";
 import { Medallion } from "./Medallion";
 import { Rise } from "./Motion";
 import { Caps, GoldText, RText } from "./Text";
 
 /**
- * Layout for sign-in, sign-up and verification: drawn arch, medallion,
- * title and a glass form card, all rising in one after another.
+ * Layout for sign-in, sign-up and verification: the logo (or an icon in
+ * a drawn arch), title and a glass form card, all rising in one after another.
  */
 export function AuthShell({
   eyebrow,
@@ -38,12 +39,20 @@ export function AuthShell({
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.hero}>
-            <ArchOutline width={170} height={150} style={styles.arch} />
-            <Rise delay={250}>
-              <Medallion size={84} icon={icon} glyph={icon ? undefined : <MarkGlyph />} />
-            </Rise>
-            <Rise delay={420} style={styles.titles}>
+          <View style={[styles.hero, !icon && { paddingTop: 0 }]}>
+            {icon ? (
+              <>
+                <ArchOutline width={170} height={150} style={styles.arch} />
+                <Rise delay={250}>
+                  <Medallion size={84} icon={icon} />
+                </Rise>
+              </>
+            ) : (
+              <Rise delay={120}>
+                <Logo width={210} />
+              </Rise>
+            )}
+            <Rise delay={420} style={[styles.titles, !icon && { marginTop: 16 }]}>
               {eyebrow && <Caps color={palette.gold300}>{eyebrow}</Caps>}
               <GoldText variant="title" align="center">
                 {title}
@@ -70,15 +79,6 @@ export function AuthShell({
         </ScrollView>
       </KeyboardAvoidingView>
     </RoyalBackground>
-  );
-}
-
-/** "T" monogram in the logo medallion. */
-function MarkGlyph() {
-  return (
-    <RText style={{ fontFamily: "CormorantGaramond_700Bold", fontSize: 36, lineHeight: 42 }} color={palette.gold200}>
-      T
-    </RText>
   );
 }
 

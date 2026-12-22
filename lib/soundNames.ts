@@ -21,6 +21,7 @@ export const SOUND_NAMES = [
   "splat",
   "egg",
   "combo",
+  "opening",
 ] as const;
 
 export type SoundName = (typeof SOUND_NAMES)[number];

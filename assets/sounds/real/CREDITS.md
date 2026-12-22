@@ -16,3 +16,4 @@ Name each file after the sound it plays (see `lib/soundNames.ts`), for example
 | seal.wav | Kenney, "Casino Audio" 1.1, chip-lay-1.ogg (kenney.nl/assets/casino-audio; also opengameart.org). Converted to mono WAV, trimmed and level-matched | CC0 1.0 (public domain) |
 | start.wav | Kenney, "Casino Audio" 1.1, card-fan-1.ogg (kenney.nl/assets/casino-audio; also opengameart.org). Converted to mono WAV, trimmed and level-matched | CC0 1.0 (public domain) |
 | turn.wav | Kenney, "Casino Audio" 1.1, chips-collide-1.ogg (kenney.nl/assets/casino-audio; also opengameart.org). Converted to mono WAV, trimmed and level-matched | CC0 1.0 (public domain) |
+| opening.wav | Mixed by scripts/build-opening-sound.js from the Kenney recordings above (turn, deal, seal, start, slap, sweep, coins), with a hall echo | CC0 1.0 (public domain) |

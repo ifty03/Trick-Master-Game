@@ -218,8 +218,7 @@ export default function SignInScreen() {
 
   return (
     <AuthShell
-      eyebrow={t("Welcome back", "আবার স্বাগতম")}
-      title="Trick Master"
+      title={t("Welcome back", "আবার স্বাগতম")}
       subtitle={t("Sign in and put your brain to work", "সাইন ইন করো, মগজ খাটাও")}
       footer={
         <View style={styles.footerRow}>

@@ -1,7 +1,7 @@
 import React, { useSyncExternalStore } from "react";
 import { Linking, Platform, StyleSheet, View } from "react-native";
 import Constants from "expo-constants";
-import { GlassPanel, GoldText, Medallion, RoyalBackground, RoyalButton, RText } from "@/components/royal";
+import { GlassPanel, GoldText, Logo, RoyalBackground, RoyalButton, RText } from "@/components/royal";
 import { useT } from "@/lib/i18n";
 import { updateRequiredStore } from "@/lib/socket";
 import { palette, radius, space } from "@/theme/tokens";
@@ -31,7 +31,7 @@ export function UpdateGate({ children }: { children: React.ReactNode }) {
     <RoyalBackground>
       <View style={styles.wrap}>
         <GlassPanel radius={radius.xl} style={styles.card}>
-          <Medallion size={64} glyph={<RText variant="heading" color={palette.gold200}>↑</RText>} />
+          <Logo width={150} />
           <GoldText variant="title" style={{ textAlign: "center" }}>
             {t("Time to update", "আপডেট করার সময়")}
           </GoldText>

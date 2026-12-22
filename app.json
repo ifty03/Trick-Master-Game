@@ -8,11 +8,6 @@
     "scheme": "trickmaster",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
-    "splash": {
-      "image": "./assets/images/icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#13040B"
-    },
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.trickmaster.game",
@@ -29,12 +24,14 @@
       "package": "com.trickmaster.game",
       "versionCode": 3,
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/icon.png",
-        "backgroundColor": "#13040B"
+        "foregroundImage": "./assets/images/icon-front.png",
+        "backgroundImage": "./assets/images/icon-back.png",
+        "monochromeImage": "./assets/images/icon-mono.png",
+        "backgroundColor": "#4C0B1B"
       }
     },
     "web": {
-      "favicon": "./assets/images/icon.png"
+      "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
       [
@@ -44,6 +41,7 @@
         }
       ],
       "expo-font",
+      ["expo-splash-screen", { "image": "./assets/images/splash.png", "imageWidth": 165, "resizeMode": "contain", "backgroundColor": "#12040A" }],
       "expo-web-browser",
       [
         "expo-build-properties",
@@ -58,7 +56,7 @@
         }
       ],
       ["expo-audio", { "microphonePermission": false, "recordAudioAndroid": false }],
-      ["expo-notifications", { "color": "#E3C384" }],
+      ["expo-notifications", { "icon": "./assets/images/icon-notification.png", "color": "#E3C384" }],
       "expo-apple-authentication",
       "./plugins/withGoogleModularHeaders",
       [

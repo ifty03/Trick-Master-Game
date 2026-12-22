@@ -6,6 +6,7 @@ import type { SoundName } from "@/lib/soundNames";
 export const SOUND_FILES: Partial<Record<SoundName, number>> = {
   coins: require("@/assets/sounds/real/coins.wav"),
   deal: require("@/assets/sounds/real/deal.wav"),
+  opening: require("@/assets/sounds/real/opening.wav"),
   seal: require("@/assets/sounds/real/seal.wav"),
   shuffle: require("@/assets/sounds/real/shuffle.wav"),
   slap: require("@/assets/sounds/real/slap.wav"),

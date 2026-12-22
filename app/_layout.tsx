@@ -5,14 +5,14 @@ import { ClerkProvider, useAuth } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import { Redirect, Stack, usePathname } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import React, { useEffect } from "react";
+import React, { useCallback, useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { View, ActivityIndicator } from "react-native";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { Opening } from "@/components/Opening";
+import { LogoLoading } from "@/components/royal";
 import { UpdateGate } from "@/components/UpdateGate";
-import colors from "@/constants/colors";
 import { installCrashReporting, reportError, setCrashScreen } from "@/lib/crashReport";
 
 SplashScreen.preventAutoHideAsync();
@@ -34,11 +34,7 @@ function RootLayoutNav() {
   }, [pathname]);
 
   if (!isLoaded && !skipAuthWait) {
-    return (
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.light.background }}>
-        <ActivityIndicator color={colors.light.gold} size="large" />
-      </View>
-    );
+    return <LogoLoading />;
   }
 
   return (
@@ -53,11 +49,10 @@ function RootLayoutNav() {
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(appFonts);
 
-  useEffect(() => {
-    if (fontsLoaded || fontError) {
-      SplashScreen.hideAsync();
-    }
-  }, [fontsLoaded, fontError]);
+  // The phone's own opening screen stays until the animation can take over from it.
+  const hideSplash = useCallback(() => {
+    SplashScreen.hideAsync().catch(() => {});
+  }, []);
 
   if (!fontsLoaded && !fontError) return null;
 
@@ -74,6 +69,7 @@ export default function RootLayout() {
               </UpdateGate>
             </GestureHandlerRootView>
         </ErrorBoundary>
+        <Opening onReady={hideSplash} />
       </SafeAreaProvider>
     </ClerkProvider>
   );

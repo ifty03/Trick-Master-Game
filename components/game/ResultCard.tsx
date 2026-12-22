@@ -5,7 +5,7 @@ import { Platform, Share, StyleSheet, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { captureRef } from "react-native-view-shot";
 import * as Sharing from "expo-sharing";
-import { Avatar, Caps, JaliPattern, RText } from "@/components/royal";
+import { Avatar, Caps, JaliPattern, Logo, RText } from "@/components/royal";
 import { fonts, palette } from "@/theme/tokens";
 
 export interface ResultCardEntry {
@@ -33,9 +33,7 @@ export const ResultCard = forwardRef<View, ResultCardProps>(function ResultCard(
       <Caps color={palette.gold300} align="center">
         Card game · Brain training
       </Caps>
-      <RText style={styles.title} color={palette.gold200} align="center">
-        Trick Master
-      </RText>
+      <Logo width={170} style={styles.logo} />
       <RText style={styles.bn} color={palette.gold300} align="center">
         বুদ্ধির খেলা
       </RText>
@@ -88,7 +86,7 @@ export async function shareResultCard(ref: React.RefObject<View | null>, fallbac
 const styles = StyleSheet.create({
   card: { width: W, padding: 22, overflow: "hidden", borderRadius: 18, backgroundColor: palette.night },
   frame: { ...StyleSheet.absoluteFillObject, margin: 8, borderRadius: 12, borderWidth: 1, borderColor: "rgba(227,195,132,0.4)" },
-  title: { fontFamily: fonts.displayBold, fontSize: 34, lineHeight: 40 },
+  logo: { alignSelf: "center", marginTop: 8 },
   bn: { fontFamily: fonts.bangla, fontSize: 18, lineHeight: 28 },
   row: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 10, backgroundColor: "rgba(255,251,242,0.05)" },
   rowWin: { backgroundColor: "rgba(212,174,104,0.14)", borderWidth: 1, borderColor: "rgba(227,195,132,0.4)" },

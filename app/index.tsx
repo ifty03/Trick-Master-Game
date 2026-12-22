@@ -1,17 +1,12 @@
 import { useAuth } from "@clerk/expo";
 import { Redirect } from "expo-router";
-import { View, ActivityIndicator } from "react-native";
-import colors from "@/constants/colors";
+import { LogoLoading } from "@/components/royal";
 
 export default function Index() {
   const { isSignedIn, isLoaded } = useAuth();
 
   if (!isLoaded) {
-    return (
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.light.background }}>
-        <ActivityIndicator color={colors.light.gold} size="large" />
-      </View>
-    );
+    return <LogoLoading />;
   }
 
   if (isSignedIn) {
