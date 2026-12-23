@@ -128,6 +128,16 @@ export default function OfflineScreen() {
           </GlassPanel>
         </Rise>
 
+        {(__DEV__ || process.env.EXPO_PUBLIC_NEARBY_TEST === "1") && (
+          <RoyalButton
+            label={t("Test nearby connection", "কাছের ফোনের সংযোগ টেস্ট")}
+            variant="glass"
+            height={44}
+            onPress={() => router.push("/offline/nearby-test" as never)}
+            icon={<Ionicons name="wifi" size={15} color={palette.gold200} />}
+          />
+        )}
+
         {history.length > 0 && (
           <Rise index={2} style={{ gap: space.sm }}>
             <Caps color={palette.gold300}>{t("Past offline games", "আগের অফলাইন খেলা")}</Caps>
