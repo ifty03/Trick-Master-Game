@@ -1,8 +1,9 @@
 // Challenge mode: the short window after the bids are revealed, before the
-// first card. Pick an opponent you think will miss their bid and throw a
-// challenge; the target accepts (a duel) or declines (🐔, no points lost).
+// first card. Pick an opponent you think will miss their bid. Right: +stake,
+// wrong: −stake. Only the challenger's score moves, and it counts at once.
 //
-// Scoring for a duel (C = challenger, T = target, b = bid):
+// Games started under the old rule have no stake: there the target accepts
+// (a duel) or declines (🐔). Scoring for such a duel (C = challenger, T = target, b = bid):
 //   T makes:  T gets 2 × T.b, C loses their bid   (C: 0 if made, −C.b if missed)
 //   T misses: T gets −T.b,    C gains T.b on top  (C: C.b + T.b if made, T.b if missed)
 
@@ -47,6 +48,9 @@ export function ChallengePanel({ gameState, players, myUserId, onThrow, onAnswer
   const nameOf = (uid: string) => (uid === myUserId ? t("You", "তুমি") : player(uid)?.username ?? t("Player", "খেলোয়াড়"));
 
   const incoming = challenges.find((c) => c.target_id === myUserId && c.status === "pending");
+  const stake = gameState.challenge_stake ?? 0;
+  const lastPick = players.length > 2 ? gameState.last_challenged?.[myUserId] : undefined;
+  const onMe = stake ? challenges.find((c) => c.target_id === myUserId) : undefined;
   const sent = challenges.find((c) => c.challenger_id === myUserId);
   const iAmDone = (gameState.ready_players ?? []).includes(myUserId);
 
@@ -62,7 +66,7 @@ export function ChallengePanel({ gameState, players, myUserId, onThrow, onAnswer
     }
   };
 
-  // Who can I challenge? Not me, not a 0 bid, not away, not already challenged.
+  // Who can I challenge? Not me, not a 0 bid, not away, not already challenged, not last round's pick.
   const options = [...players]
     .filter((p) => p.clerk_user_id !== myUserId)
     .sort((a, b) => a.seat_order - b.seat_order)
@@ -73,6 +77,7 @@ export function ChallengePanel({ gameState, players, myUserId, onThrow, onAnswer
       if (bidOf(uid) <= 0) why = t("Bid 0", "ডাক ০");
       else if (!bot && (p.status ?? "online") !== "online") why = t("Away", "নেই");
       else if (challenges.some((c) => c.target_id === uid)) why = t("Taken", "নেওয়া");
+      else if (stake && uid === lastPick) why = t("Last round", "গত রাউন্ডে");
       return { p, uid, why };
     });
 
@@ -121,7 +126,14 @@ export function ChallengePanel({ gameState, players, myUserId, onThrow, onAnswer
       >
         {!incoming && (
           <RText variant="bodySmall" color={palette.textMuted}>
-            {t("Bet that someone misses their bid.", "বাজি ধরো, কেউ তার ডাক মেলাতে পারবে না।")}
+            {onMe
+              ? t(
+                  `${nameOf(onMe.challenger_id)} thinks you'll miss your bid of ${myBid}. Your points don't change. Prove them wrong!`,
+                  `${nameOf(onMe.challenger_id)} ভাবছে তুমি ${myBid} ডাক তুলতে পারবে না। তোমার পয়েন্ট বদলাবে না। ভুল প্রমাণ করো!`,
+                )
+              : stake
+                ? t("Think a player will miss their bid? Challenge them.", "মনে হচ্ছে কেউ তার ডাক তুলতে পারবে না? চ্যালেঞ্জ করো।")
+                : t("Bet that someone misses their bid.", "বাজি ধরো, কেউ তার ডাক মেলাতে পারবে না।")}
           </RText>
         )}
 
@@ -169,14 +181,14 @@ export function ChallengePanel({ gameState, players, myUserId, onThrow, onAnswer
                 <View style={styles.stakes}>
                   <StakeLine
                     tone="gold"
-                    text={t(
+                    text={stake ? t(`${nameOf(picked)} misses → you get +${stake}`, `${nameOf(picked)} না পারলে → তুমি পাবে +${stake}`) : t(
                       `${nameOf(picked)} misses → you +${pickedBid}, ${nameOf(picked)} −${pickedBid}`,
                       `${nameOf(picked)} না পারলে → তুমি +${pickedBid}, ${nameOf(picked)} −${pickedBid}`,
                     )}
                   />
                   <StakeLine
                     tone="ruby"
-                    text={t(
+                    text={stake ? t(`${nameOf(picked)} makes it → you lose ${stake}`, `${nameOf(picked)} পারলে → তোমার যাবে ${stake}`) : t(
                       `${nameOf(picked)} makes it → ${nameOf(picked)} ×2 (+${pickedBid * 2}), you lose your bid${myBid ? ` (−${myBid})` : ""}`,
                       `${nameOf(picked)} পারলে → ${nameOf(picked)} ×২ (+${pickedBid * 2}), তোমার ডাক যাবে${myBid ? ` (−${myBid})` : ""}`,
                     )}
@@ -197,7 +209,7 @@ export function ChallengePanel({ gameState, players, myUserId, onThrow, onAnswer
         {challenges.length > 0 && (
           <View style={styles.duels}>
             {challenges.map((c) => (
-              <DuelRow key={`${c.challenger_id}>${c.target_id}`} c={c} nameOf={nameOf} />
+              <DuelRow key={`${c.challenger_id}>${c.target_id}`} c={c} stake={stake} nameOf={nameOf} />
             ))}
           </View>
         )}
@@ -240,11 +252,13 @@ function StakeLine({ tone, text }: { tone: "gold" | "ruby"; text: string }) {
   );
 }
 
-function DuelRow({ c, nameOf }: { c: Challenge; nameOf: (uid: string) => string }) {
+function DuelRow({ c, stake, nameOf }: { c: Challenge; stake: number; nameOf: (uid: string) => string }) {
   const t = useT();
   const label =
     c.status === "accepted"
-      ? t("Duel on", "লড়াই চলছে")
+      ? stake
+        ? `±${stake}`
+        : t("Duel on", "লড়াই চলছে")
       : c.status === "declined"
         ? t("🐔 Chickened out", "🐔 পালিয়েছে")
         : c.status === "pending"
@@ -332,7 +346,7 @@ function IncomingDuel({
   );
 }
 
-/** Two avatars slam together with a VS flash when a duel is accepted. */
+/** Two avatars slam together with a VS flash when a challenge counts. */
 export function VsClash({ left, right }: { left: { name: string; avatar?: string }; right: { name: string; avatar?: string } }) {
   const t = useT();
   const reduced = useReducedMotion();
@@ -374,7 +388,7 @@ export function VsClash({ left, right }: { left: { name: string; avatar?: string
         </Animated.View>
       </View>
       <Caps color={palette.rubySoft} style={{ marginTop: space.sm }}>
-        {t("Lorai shuru · the duel is on", "লড়াই শুরু!")}
+        {t("Challenge!", "চ্যালেঞ্জ!")}
       </Caps>
     </Animated.View>
   );

@@ -24,7 +24,23 @@ export const isLocalRoom = (id: unknown): id is string => typeof id === "string"
 export const isNearbyRoom = (id: unknown): id is string => typeof id === "string" && id.startsWith(NEARBY_PREFIX);
 export const newNearbyId = () => `${NEARBY_PREFIX}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
-export const nearbyId = (deviceKey: string) => `near:${deviceKey}`;
+/**
+ * The id others see for a phone. The key itself is what lets a phone take its
+ * seat back, so only a fingerprint of it may ever reach the other players.
+ */
+export const nearbyId = (deviceKey: string) => `near:${fingerprint(deviceKey, 1)}${fingerprint(deviceKey, 2)}`;
+function fingerprint(text: string, seed: number) {
+  let a = 0xdeadbeef ^ seed;
+  let b = 0x41c6ce57 ^ seed;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+}
 /** Who you are at a table without a server. */
 export const localMe = (roomId: string) => (isNearbyRoom(roomId) ? nearbyId(deviceKeyPref.get()) : OFFLINE_ME);
 

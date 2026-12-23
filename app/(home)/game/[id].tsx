@@ -16,6 +16,7 @@ import {
 import { useLocalSearchParams, useRouter, useNavigation } from "expo-router";
 import { useMyId } from "@/hooks/useMyId";
 import { isLocalRoom, isNearbyRoom } from "@/lib/offline";
+import { duelText } from "@/lib/duelText";
 import { getSession } from "@/lib/nearby/session";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -973,7 +974,7 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       return t(`${currentTurnPlayer?.username ?? "Next player"} is sealing a bid…`, `${currentTurnPlayer?.username ?? "পরের জন"} ডাক দিচ্ছে…`);
     }
     if (gameState.phase === "challenge") {
-      const incoming = gameState.challenges?.some((c) => c.target_id === myUserId && c.status === "pending");
+      const incoming = gameState.challenges?.some((c) => c.target_id === myUserId && (c.status === "pending" || c.status === "accepted"));
       return incoming
         ? t("You've been challenged!", "তোমাকে চ্যালেঞ্জ দেওয়া হয়েছে!")
         : t("Bids are out · time to throw challenges", "ডাক খুলেছে · এবার চ্যালেঞ্জের সময়");
@@ -1351,9 +1352,8 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                               {t(`Bid ${bid} · took ${won}`, `ডাক ${bid} · তুলেছে ${won}`)}
                             </RText>
                             {duels.map((d) => (
-                              <RText key={d.opponentId + d.role} variant="bodySmall" numberOfLines={1} style={{ fontSize: 11 }} color={d.won ? palette.gold300 : palette.rubyText}>
-                                ⚔️ {d.won ? t("Won", "জিতেছে") : t("Lost", "হেরেছে")} {t("duel vs", "লড়াই বনাম")} {d.opponentId === myUserId ? t("you", "তুমি") : d.opponentName} ({d.delta >= 0 ? "+" : "−"}
-                                {Math.abs(d.delta)}){d.role === "target" && d.won ? " · ×2" : ""}
+                              <RText key={d.opponentId + d.role} variant="bodySmall" numberOfLines={2} style={{ fontSize: 11 }} color={d.won ? palette.gold300 : palette.rubyText}>
+                                ⚔️ {duelText(d, d.opponentId === myUserId ? t("you", "তুমি") : d.opponentName, t)}
                               </RText>
                             ))}
                           </View>
@@ -1425,7 +1425,7 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                   <RText variant="number" color={score < 0 ? colors.danger : palette.gold200}>
                     {score.toLocaleString()}
                   </RText>
-                  {!isMe && !isBotUser(p.clerk_user_id) && (
+                  {!isMe && !local && !isBotUser(p.clerk_user_id) && (
                     <IconButton
                       icon="flag-outline"
                       size={30}

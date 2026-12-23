@@ -37,6 +37,7 @@ const BN: Record<string, string> = {
 const BN_NAMED: [RegExp, (name: string) => string][] = [
   [/^(.+) bid 0 and can't be challenged$/, (n) => `${n} শূন্য ডেকেছে, তাই চ্যালেঞ্জ করা যাবে না`],
   [/^(.+) is away and can't be challenged$/, (n) => `${n} এখন নেই, তাই চ্যালেঞ্জ করা যাবে না`],
+  [/^You challenged (.+) last round\. Pick someone else$/, (n) => `গত রাউন্ডে ${n}-কে চ্যালেঞ্জ করেছ। এবার অন্য কাউকে বেছে নাও`],
   [/^(.+) has already been challenged$/, (n) => `${n}-কে আগেই চ্যালেঞ্জ করা হয়েছে`],
 ];
 

@@ -323,7 +323,7 @@ export default function RoomScreen() {
                   {t("Challenges", "চ্যালেঞ্জ")} {isCreator ? "" : room?.challenge_mode ? t("are on", "চালু") : t("are off", "বন্ধ")}
                 </RText>
                 <RText variant="bodySmall" color={palette.textMuted}>
-                  {t("After the bids, bet that someone misses. Make it anyway and they score double.", "ডাকের পর বাজি ধরো কেউ পারবে না। তবু পারলে সে দ্বিগুণ পাবে।")}
+                  {t("After the bids, call out someone you think will miss. Right: you gain points. Wrong: you lose them.", "ডাকের পর যে পারবে না মনে হয় তাকে চ্যালেঞ্জ করো। ঠিক হলে পয়েন্ট পাবে, ভুল হলে হারাবে।")}
                 </RText>
               </View>
               {isCreator && <Toggle value={!!room?.challenge_mode} onChange={setChallengeMode} />}

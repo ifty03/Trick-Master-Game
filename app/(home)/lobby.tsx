@@ -578,8 +578,8 @@ export default function LobbyScreen() {
         <View style={{ gap: space.lg }}>
           <RText variant="bodySmall" color={palette.textSoft}>
             {t(
-              "Learn the game or warm up. The bots play fast, take challenges and sometimes throw one at you.",
-              "খেলা শেখো বা হাত গরম করো। বটরা দ্রুত খেলে, চ্যালেঞ্জ নেয়, মাঝে মাঝে তোমাকেও দেয়।",
+              "Learn the game or warm up. The bots play fast and sometimes challenge you.",
+              "খেলা শেখো বা হাত গরম করো। বটরা দ্রুত খেলে, মাঝে মাঝে তোমাকে চ্যালেঞ্জও দেয়।",
             )}
           </RText>
           <View style={styles.stepperRow}>
@@ -684,7 +684,7 @@ export default function LobbyScreen() {
             <View style={{ flex: 1 }}>
               <RText variant="label">{t("Challenges ⚔️", "চ্যালেঞ্জ ⚔️")}</RText>
               <RText variant="bodySmall" color={palette.textMuted}>
-                {t("After the bids, challenge someone you think will miss. They get double if they make it.", "ডাকের পর, যে পারবে না মনে হয় তাকে চ্যালেঞ্জ দাও। পারলে সে দ্বিগুণ পাবে।")}
+                {t("After the bids, call out someone you think will miss. Right: you gain points. Wrong: you lose them.", "ডাকের পর যে পারবে না মনে হয় তাকে চ্যালেঞ্জ করো। ঠিক হলে পয়েন্ট পাবে, ভুল হলে হারাবে।")}
               </RText>
             </View>
             <Toggle value={challengeMode} onChange={setChallengeMode} />

@@ -297,7 +297,7 @@ function boardValue(r: BoardEntry, category: Category, scope: Scope, num: (n: nu
     case "streak":
       return { main: num(r.value), sub: t("in a row", "টানা"), color: palette.gold200 };
     case "duels":
-      return { main: num(r.value), sub: t(`won · ${d} lost`, `জয় · ${num(d)} হার`), color: palette.gold200 };
+      return { main: num(r.value), sub: t(`right · ${d} wrong`, `ঠিক · ${num(d)} ভুল`), color: palette.gold200 };
     case "chicken":
       return { main: `${num(r.value)} 🐔`, sub: null, color: palette.rubyText };
   }

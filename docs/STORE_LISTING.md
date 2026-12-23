@@ -18,7 +18,7 @@ Ready to paste into Google Play and the App Store. The pitch: **a card game that
 >
 > 🧠 **Trains real thinking skills:** prediction, memory, probability and planning ahead.
 > 📈 **Brain score:** see your Prediction, Strategy and Nerve grow game by game.
-> ⚔️ **Challenges:** call out a friend for a one-on-one duel. Decline and you're the 🐔 for the night.
+> ⚔️ **Challenges:** think a friend will miss their bid? Call them out. Right and you gain points, wrong and you lose them.
 > 🩴 **Roast mode:** slaps, chappals and funny nicknames for whoever misses their bid.
 > 🎓 **Guided first game:** learn in minutes against friendly bots.
 > 🤖 **Practice anytime:** play bots, even with no internet.
@@ -56,7 +56,7 @@ Ready to paste into Google Play and the App Store. The pitch: **a card game that
 1. The card game that trains your brain · কার্ডে খেলো, বুদ্ধি বাড়াও
 2. Predict your points every round · প্রতি রাউন্ডে হিসাব করে ডাক দাও
 3. Watch your Brain score grow · তোমার বুদ্ধির স্কোর বাড়ুক
-4. Challenge anyone to a duel ⚔️ · যে কাউকে দ্বন্দ্বে ডাকো
+4. Call out a bid you don't believe ⚔️ · বিশ্বাস হয় না? চ্যালেঞ্জ করো
 5. Miss your bid? Get roasted 🩴 · ডাক মেলেনি? রোস্ট খাও
 6. Learn in minutes, practise with bots · মিনিটেই শেখো, বটের সাথে অনুশীলন
 

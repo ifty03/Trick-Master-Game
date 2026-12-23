@@ -82,8 +82,12 @@ export interface GameState {
   nicknames?: Record<string, { id: string; by: string }>;
   /** Roast hit counts: { [userId]: { slap: 3, … } }. */
   roast_stats?: Record<string, Record<string, number>>;
-  /** This round's challenges (duels). */
+  /** This round's challenges. */
   challenges?: Challenge[];
+  /** Points a challenge wins or loses. Null in games started under the old duel rule. */
+  challenge_stake?: number | null;
+  /** Who each player challenged last round: they must pick someone else now. */
+  last_challenged?: Record<string, string>;
   /** Results of the round just finished, with duel outcomes. */
   round_results?: PlayerRoundResult[];
 }

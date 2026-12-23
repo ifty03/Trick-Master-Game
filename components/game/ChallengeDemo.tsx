@@ -1,5 +1,5 @@
-// Gallery demo for the challenge window: a fake table where the others answer
-// on their own, so every state of the panel can be seen without a server.
+// Gallery demo for the challenge window: a fake table, so every state of the
+// panel can be seen without a server.
 import React, { useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { RoyalButton } from "@/components/royal";
@@ -25,7 +25,6 @@ export function ChallengeDemo() {
   const [ready, setReady] = useState<string[]>([]);
   const deadline = useRef(new Date(Date.now() + 15000).toISOString());
   const now = () => new Date().toISOString();
-  const later = (ms: number) => new Date(Date.now() + ms).toISOString();
 
   const gameState = useMemo<GameState>(
     () => ({
@@ -45,12 +44,11 @@ export function ChallengeDemo() {
       turn_deadline: deadline.current,
       ready_players: ready,
       challenges,
+      challenge_stake: 100,
+      last_challenged: { [ME]: "sami" },
     }),
     [challenges, ready],
   );
-
-  const answer = (targetId: string, status: Challenge["status"]) =>
-    setChallenges((cs) => cs.map((c) => (c.target_id === targetId && c.status === "pending" ? { ...c, status } : c)));
 
   return (
     <View style={{ gap: space.md, minHeight: 560 }}>
@@ -59,11 +57,10 @@ export function ChallengeDemo() {
         players={PLAYERS}
         myUserId={ME}
         onThrow={(target) => {
-          setChallenges((cs) => [...cs, { challenger_id: ME, target_id: target, status: "pending", created_at: now(), expires_at: later(10000) }]);
-          // The target answers after a moment: Rafi always takes the duel, others chicken out.
-          setTimeout(() => answer(target, target === "rafi" ? "accepted" : "declined"), 1600);
+          setChallenges((cs) => [...cs, { challenger_id: ME, target_id: target, status: "accepted", created_at: now(), expires_at: now() }]);
+          setReady((r) => [...r, ME]);
         }}
-        onAnswer={(accept) => answer(ME, accept ? "accepted" : "declined")}
+        onAnswer={() => {}}
         onDone={() => setReady((r) => [...r, ME])}
       />
       <View style={{ flexDirection: "row", gap: space.sm, paddingHorizontal: space.md }}>
@@ -76,7 +73,7 @@ export function ChallengeDemo() {
             setChallenges((cs) =>
               cs.some((c) => c.target_id === ME)
                 ? cs
-                : [...cs, { challenger_id: "sami", target_id: ME, status: "pending", created_at: now(), expires_at: later(10000) }],
+                : [...cs, { challenger_id: "sami", target_id: ME, status: "accepted", created_at: now(), expires_at: now() }],
             )
           }
         />

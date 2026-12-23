@@ -391,8 +391,8 @@ export default function SettingsScreen() {
           </DocSection>
           <DocSection title={t("Challenges ⚔️ (if the table has them on)", "চ্যালেঞ্জ ⚔️ (টেবিলে চালু থাকলে)")}>
             {t(
-              "After the bids you can challenge one player you think will miss. If they accept and make their bid, they score double and you lose your bid. If they miss, you gain their bid and they lose it. If they decline, nobody loses points, but they are the 🐔 Murgi for the round.",
-              "ডাকের পর যে পারবে না মনে হয়, তাকে চ্যালেঞ্জ দিতে পারো। সে নিয়ে ডাক মেলালে দ্বিগুণ পাবে, তোমার ডাক যাবে। না মেলালে তার ডাকের পয়েন্ট তুমি পাবে, সে হারাবে। না নিলে কারও পয়েন্ট যাবে না, কিন্তু ওই রাউন্ডে সে 🐔 মুরগি।",
+              "Think a player will miss their bid? Challenge them. Right: you get +100. Wrong: you lose 100. Small tables play for 50 or 25. You get one challenge every round, but not on the same player two rounds in a row. A challenge never changes the other player's score, but if they miss they are the 🐔 Murgi.",
+              "মনে হচ্ছে কেউ তার ডাক তুলতে পারবে না? চ্যালেঞ্জ করো। ঠিক হলে +১০০, ভুল হলে −১০০। ছোট টেবিলে ৫০ বা ২৫। প্রতি রাউন্ডে একবার, তবে একই জনকে পরপর দুই রাউন্ড নয়। চ্যালেঞ্জে অন্যজনের পয়েন্ট বদলায় না, কিন্তু না পারলে সে 🐔 মুরগি।",
             )}
           </DocSection>
           <DocSection title={t("Roast mode 🩴 (if the table has it on)", "রোস্ট মোড 🩴 (টেবিলে চালু থাকলে)")}>

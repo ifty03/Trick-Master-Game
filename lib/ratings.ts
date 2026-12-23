@@ -123,7 +123,7 @@ export function categoryLabel(c: Category, t: T) {
     case "streak":
       return t("🔥 Best streak", "🔥 সেরা ধারা");
     case "duels":
-      return t("⚔️ Duels", "⚔️ দ্বন্দ্ব");
+      return t("⚔️ Challenges", "⚔️ চ্যালেঞ্জ");
     case "chicken":
       return t("🐔 Hall of shame", "🐔 লজ্জার তালিকা");
   }

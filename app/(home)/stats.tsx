@@ -154,10 +154,10 @@ export default function StatsScreen() {
               {(stats.duelsWon + stats.duelsLost > 0 || stats.chickens > 0) && (
                 <Section title={t("Challenges ⚔️", "চ্যালেঞ্জ ⚔️")} delay={220}>
                   <Grid>
-                    <Tile label={t("Duels won", "লড়াই জিতেছ")} value={num(stats.duelsWon)} gold />
-                    <Tile label={t("Duels lost", "লড়াই হেরেছ")} value={num(stats.duelsLost)} ruby />
-                    <Tile label={t("Duel points", "লড়াইয়ের পয়েন্ট")} value={`${stats.duelPoints > 0 ? "+" : ""}${stats.duelPoints.toLocaleString()}`} />
-                    <Tile label={t("🐔 Murgi", "🐔 মুরগি")} value={num(stats.chickens)} sub={t("challenges declined", "চ্যালেঞ্জ এড়িয়েছ")} />
+                    <Tile label={t("Right", "ঠিক")} value={num(stats.duelsWon)} gold />
+                    <Tile label={t("Wrong", "ভুল")} value={num(stats.duelsLost)} ruby />
+                    <Tile label={t("Points", "পয়েন্ট")} value={`${stats.duelPoints > 0 ? "+" : ""}${stats.duelPoints.toLocaleString()}`} />
+                    <Tile label={t("🐔 Murgi", "🐔 মুরগি")} value={num(stats.chickens)} sub={t("challenged and missed", "চ্যালেঞ্জে ধরা")} />
                   </Grid>
                 </Section>
               )}

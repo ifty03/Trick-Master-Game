@@ -31,7 +31,7 @@ export const NICKNAMES: { id: string; label: string; bn: string; hint: string }[
 ];
 
 /** Given by the server to whoever declines a challenge. Not one you can pick. */
-export const CHICKEN_NICKNAME = { id: "chicken", label: "🐔 Murgi", bn: "মুরগি", hint: "Declined a challenge" };
+export const CHICKEN_NICKNAME = { id: "chicken", label: "🐔 Murgi", bn: "মুরগি", hint: "Challenged, and missed the bid" };
 
 export const nicknameOf = (id?: string) => (id === CHICKEN_NICKNAME.id ? CHICKEN_NICKNAME : NICKNAMES.find((n) => n.id === id));
 

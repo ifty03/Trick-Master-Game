@@ -239,6 +239,7 @@ export const guestGame = (s: SessionState | null) => (s?.role === "guest" && s.p
 export class HostSession {
   private link: NearbyHost;
   private table: OfflineTable | null = null;
+  /** Ids of those the host removed. */
   private banned = new Set<string>();
   /** Who was online at the last look, to notice comings and goings. */
   private online = new Set<string>();
@@ -315,10 +316,12 @@ export class HostSession {
   }
 
   kick(id: string) {
-    const key = id.replace(/^near:/, "");
-    this.banned.add(key);
-    this.online.delete(key);
-    this.link.remove(key, { k: "no", now: Date.now(), reason: "removed" } satisfies FromHost);
+    this.banned.add(id);
+    const key = this.link.peers.find((p) => nearbyId(p.key) === id)?.key;
+    if (key) {
+      this.online.delete(key);
+      this.link.remove(key, { k: "no", now: Date.now(), reason: "removed" } satisfies FromHost);
+    }
     if (this.view.playing) this.table?.leave(id);
     this.peers(this.link.peers);
   }
@@ -337,7 +340,10 @@ export class HostSession {
       gone.delete(p.key);
       const id = nearbyId(p.key);
       const seated = this.view.playing && !!this.table?.has(id);
-      const no: EndReason | null = this.banned.has(p.key)
+      // A phone set up as a copy of the host's has the host's key: it needs its own.
+      const no: EndReason | null = id === this.me
+        ? "lost"
+        : this.banned.has(id)
         ? "removed"
         : this.view.playing && !seated
           ? "playing"
@@ -669,6 +675,8 @@ export class GuestSession {
     const by = Date.now() - m.now;
     if (m.k === "no") {
       this.reason = m.reason;
+      // Same key as the host's phone: forget it, so the next try makes a new one.
+      if (m.reason === "lost") deviceKeyPref.set("");
       if (m.reason === "removed" || m.reason === "playing") write(LAST_KEY, null);
     } else if (m.k === "lobby") {
       const before = this.view.gameId;

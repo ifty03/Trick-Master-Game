@@ -1,4 +1,5 @@
 import type { DuelResult } from "@/types/game";
+import { duelText } from "@/lib/duelText";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -403,8 +404,8 @@ export default function HistoryScreen() {
                           {pr.username}
                         </RText>
                         {(pr.duels ?? []).map((d) => (
-                          <RText key={d.opponentId + d.role} variant="bodySmall" numberOfLines={1} style={{ fontSize: 11 }} color={d.won ? palette.gold300 : palette.rubyText}>
-                            ⚔️ {d.won ? t(`won vs ${d.opponentName}`, `${d.opponentName}-এর বিরুদ্ধে জয়`) : t(`lost vs ${d.opponentName}`, `${d.opponentName}-এর কাছে হার`)}
+                          <RText key={d.opponentId + d.role} variant="bodySmall" numberOfLines={2} style={{ fontSize: 11 }} color={d.won ? palette.gold300 : palette.rubyText}>
+                            ⚔️ {duelText(d, d.opponentName, t)}
                           </RText>
                         ))}
                       </View>

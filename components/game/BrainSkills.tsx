@@ -19,7 +19,7 @@ export function BrainSkills({ stats }: { stats: PlayerStats }) {
   const names = {
     predict: [t("Prediction", "অনুমান"), t("Bids that came true", "যত ডাক মিলেছে")],
     strategy: [t("Strategy", "কৌশল"), t("Top-three finishes", "সেরা তিনে শেষ")],
-    nerve: [t("Nerve", "সাহস"), t("Duels won, 🐔 counts against", "জেতা দ্বন্দ্ব, 🐔 হলে কমে")],
+    nerve: [t("Nerve", "সাহস"), t("How often your challenges are right", "তোমার চ্যালেঞ্জ কতবার ঠিক হয়")],
   } as const;
   return (
     <GlassPanel radius={radius.lg} style={styles.brain}>

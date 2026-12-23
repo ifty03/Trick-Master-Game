@@ -9,7 +9,7 @@ export const NEARBY_PORT = 47823;
 /** The connection test uses its own, so it never shows up as a table. */
 export const TEST_PORT = 47824;
 /** Goes up when the messages change: phones on different versions can't play together. */
-export const NEARBY_VERSION = 1;
+export const NEARBY_VERSION = 2;
 
 const PING_MS = 2000;
 /** Nothing heard for this long: the other phone is gone. */

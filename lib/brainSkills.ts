@@ -35,8 +35,8 @@ export function brainSkills(s: PlayerStats) {
     { key: "predict", value: s.bidPercent },
     // Strategy: how often you finish in the top three.
     { key: "strategy", value: s.games ? Math.round((100 * s.podiums) / s.games) : null },
-    // Nerve: duels won, with a small penalty for every 🐔 decline.
-    { key: "nerve", value: duels + s.chickens ? Math.round((100 * s.duelsWon) / (duels + s.chickens)) : null },
+    // Nerve: how often your challenges are right.
+    { key: "nerve", value: duels ? Math.round((100 * s.duelsWon) / duels) : null },
   ] as const;
   const known = skills.map((x) => x.value).filter((v): v is number => v != null);
   const score = known.length ? Math.round(known.reduce((a, b) => a + b, 0) / known.length) : null;

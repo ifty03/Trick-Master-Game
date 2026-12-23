@@ -13,6 +13,7 @@ import { TURN_MS, deadlineFor, isBot } from "./rules/deadlines";
 import {
   applyBid,
   applyPlay,
+  caughtOut,
   currentActor,
   deal,
   initialState,
@@ -64,6 +65,8 @@ export interface Person {
 }
 
 export const MAX_PLAYERS = 10;
+/** How long the last challenge stays on screen before the first card, as on the server. */
+const CHALLENGE_SHOW_MS = 2500;
 
 export interface TableHooks {
   /** The game changed: show it and save it. */
@@ -130,7 +133,7 @@ export class OfflineTable {
         options,
         room,
         players,
-        engine: initialState(players.map(toInput)),
+        engine: initialState(players.map(toInput), options.cardsPerPlayer),
         deadline: null,
         ready: [],
         nicknames: {},
@@ -242,7 +245,11 @@ export class OfflineTable {
       phase: s.phase,
       hands: s.hands[userId] ? { [userId]: s.hands[userId] } : {},
       hand_counts: Object.fromEntries(Object.entries(s.hands).map(([k, v]) => [k, v.length])),
-      bids: s.bids,
+      // Bids are sealed until everyone has bid: the others only show as made (0), not how big.
+      bids:
+        s.phase === "bidding" && !s.bidsRevealed
+          ? Object.fromEntries(Object.entries(s.bids).map(([k, v]) => [k, k === userId || v === null || v === undefined ? v : 0]))
+          : s.bids,
       bids_revealed: s.bidsRevealed,
       tricks_collected: s.tricksCollected,
       current_trick: s.currentTrick,
@@ -261,6 +268,8 @@ export class OfflineTable {
         created_at: iso(c.createdAt),
         expires_at: iso(c.expiresAt),
       })),
+      challenge_stake: s.challengeStake ?? null,
+      last_challenged: s.lastChallenged ?? {},
       round_results: d.roundResults,
     };
   }
@@ -302,6 +311,14 @@ export class OfflineTable {
     const now = Date.now();
     const canAnswer = (uid: string) => isBotId(uid) || d.players.find((p) => p.clerk_user_id === uid)?.status === "online";
     d.engine = issueChallenge(d.engine, this.inputs(), userId, targetId, now, canAnswer);
+    if (d.engine.challengeStake) {
+      // One challenge a round, so the thrower is done. If that was everyone, leave
+      // a moment to see it before the first card.
+      d.ready = [...new Set([...d.ready, userId])];
+      if (this.everyoneDone()) d.deadline = Math.min(d.deadline ?? Infinity, now + CHALLENGE_SHOW_MS);
+      return this.changed();
+    }
+    // Old rule: the target answers first.
     if (isBotId(targetId)) {
       const accept = botBrain.thinkAnswer(this.seeAs(targetId), cautionOf(targetId));
       d.engine = respondChallenge(d.engine, targetId, accept, now);
@@ -504,11 +521,15 @@ export class OfflineTable {
     const out = applyPlay(d.engine, this.inputs(), userId, card, d.room.total_rounds);
     d.engine = out.state;
     if (out.roundResults) d.roundResults = out.roundResults as PlayerRoundResult[];
-    if (out.gameFinished) return this.finish();
     if (out.state.phase === "scoring") {
       d.ready = [];
       d.nicknames = {};
+    } else if (out.gameFinished && d.engine.challengeStake) {
+      // The last results show who missed now, not who did a round ago.
+      d.nicknames = Object.fromEntries(Object.entries(d.nicknames).filter(([, n]) => n.id !== "chicken"));
     }
+    caughtOut(out.state, out.roundResults ?? []).forEach((c) => this.markChicken(c.id, c.by));
+    if (out.gameFinished) return this.finish();
     this.schedule();
     this.changed();
   }
@@ -558,7 +579,7 @@ export class OfflineTable {
     this.data.roastStats = { ...this.data.roastStats, [uid]: { ...mine, [what]: (mine[what] ?? 0) + 1 } };
   }
 
-  /** Declining a challenge earns the 🐔 nickname for the round. */
+  /** Missing your bid when challenged (or, in old games, declining) earns the 🐔 nickname. */
   private markChicken(uid: string, by: string) {
     this.data.nicknames = { ...this.data.nicknames, [uid]: { id: "chicken", by } };
     this.count(uid, "chicken");

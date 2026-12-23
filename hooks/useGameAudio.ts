@@ -92,7 +92,8 @@ export function useGameAudio(
         const was = before.get(c.challenger_id);
         if (was === undefined) {
           playSound("punch");
-          if (c.target_id === myUserId) say("challengeYou", { name: nameOf(c.challenger_id) });
+          // The line for the target asks "will you take it?", which only old games still ask.
+          if (c.target_id === myUserId && c.status === "pending") say("challengeYou", { name: nameOf(c.challenger_id) });
           else say("challengeThrown", { name: c.challenger_id === myUserId ? "Tumi" : nameOf(c.challenger_id), target: nameOf(c.target_id) });
         } else if (was === "pending" && c.status === "accepted") {
           playSound("slapHit");
