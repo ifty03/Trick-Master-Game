@@ -4,18 +4,45 @@
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { GameState, Room, RoomPlayer } from "@/types/game";
+import { deviceKeyPref } from "@/lib/prefs";
+import { isEmoteId } from "./rules/emotes";
 import { OFFLINE_ME, OfflineTable, type TableData, type TableOptions } from "./table";
 
 export { OFFLINE_ME } from "./table";
 export type { TableOptions } from "./table";
 
 const PREFIX = "offline-";
+const NEARBY_PREFIX = "offline-near-";
 const SAVED_KEY = "offline.table";
 const HISTORY_KEY = "offline.history";
 const HISTORY_MAX = 20;
 
 /** True for a table that runs on this phone. */
 export const isLocalRoom = (id: unknown): id is string => typeof id === "string" && id.startsWith(PREFIX);
+
+/** True for a game with friends nearby: it runs on the host's phone. */
+export const isNearbyRoom = (id: unknown): id is string => typeof id === "string" && id.startsWith(NEARBY_PREFIX);
+export const newNearbyId = () => `${NEARBY_PREFIX}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
+export const nearbyId = (deviceKey: string) => `near:${deviceKey}`;
+/** Who you are at a table without a server. */
+export const localMe = (roomId: string) => (isNearbyRoom(roomId) ? nearbyId(deviceKeyPref.get()) : OFFLINE_ME);
+
+/**
+ * Answers for one nearby table (lib/nearby/session.ts): directly on the host's
+ * phone, or by asking the host from a guest's. Solo tables need none.
+ */
+export interface TableDriver {
+  request: (kind: string, action: string, body: any) => Promise<unknown>;
+  act: (event: string, payload: any) => Promise<boolean>;
+  resume: () => void;
+  pause: () => void;
+}
+const drivers = new Map<string, TableDriver>();
+export const setDriver = (roomId: string, driver: TableDriver | null) => {
+  if (driver) drivers.set(roomId, driver);
+  else drivers.delete(roomId);
+};
 
 /** A finished offline game, kept on the phone only. */
 export interface OfflineResult {
@@ -56,20 +83,34 @@ class LocalSocket {
   }
   /** Something this player sent (a roast or an emote). */
   emit(event: string, payload: any, ack?: Ack) {
+    const driver = drivers.get(this.roomId);
     const table = tables.get(this.roomId);
-    let ok = event === "emote"; // the sender already shows their own emote
-    if (table && event === "roast:hit") ok = table.roastHit(OFFLINE_ME, payload?.targetId, payload?.type);
-    if (table && event === "roast:nickname") {
-      ok = table.roastNickname(OFFLINE_ME, payload?.targetId, payload?.nickname);
-      if (ok) this.push(event, { from_id: OFFLINE_ME, target_id: payload.targetId, nickname: payload.nickname });
-    }
-    if (event === "roast:revenge") {
-      ok = true;
-      this.push(event, { from_id: OFFLINE_ME });
-    }
-    ack?.(null, ok ? { ok } : { ok, reason: "Nothing to roast them for" });
+    const solo = () => {
+      const out = table ? tableAct(table, OFFLINE_ME, event, payload) : null;
+      if (out && !out.othersOnly) this.push(event, out.payload);
+      return !!out;
+    };
+    (driver ? driver.act(event, payload) : Promise.resolve(solo()))
+      .catch(() => false)
+      .then((ok) => ack?.(null, ok ? { ok } : { ok, reason: "Nothing to roast them for" }));
     return this;
   }
+}
+
+/** A roast or an emote from one player: what the others should be told, or null if it isn't allowed. */
+export function tableAct(table: OfflineTable, from: string, event: string, payload: any): { payload: unknown; othersOnly: boolean } | null {
+  // The sender already shows their own emotes and hits.
+  if (event === "emote") return isEmoteId(payload?.emote) ? { payload: { from_id: from, emote: payload.emote }, othersOnly: true } : null;
+  if (event === "roast:hit") {
+    if (!table.roastHit(from, payload?.targetId, payload?.type)) return null;
+    return { payload: { from_id: from, target_id: payload.targetId, type: payload.type }, othersOnly: true };
+  }
+  if (event === "roast:nickname") {
+    if (!table.roastNickname(from, payload?.targetId, payload?.nickname)) return null;
+    return { payload: { from_id: from, target_id: payload.targetId, nickname: payload.nickname }, othersOnly: false };
+  }
+  if (event === "roast:revenge") return { payload: { from_id: from }, othersOnly: false };
+  return null;
 }
 
 const sockets = new Map<string, LocalSocket>();
@@ -115,7 +156,13 @@ async function readJson<T>(key: string): Promise<T | null> {
 
 function saveResult(table: OfflineTable) {
   const d = table.data;
-  const result: OfflineResult = { id: d.id, finishedAt: d.updatedAt, options: d.options, room: d.room, players: d.players, state: table.view() };
+  keepResult({ id: d.id, finishedAt: d.updatedAt, options: d.options, room: d.room, players: d.players, state: table.view(localMe(d.id)) });
+}
+
+export const saveTableResult = saveResult;
+
+/** Add a finished game to this phone's history. */
+export function keepResult(result: OfflineResult) {
   queue(async () => {
     const raw = await AsyncStorage.getItem(HISTORY_KEY).catch(() => null);
     let list: OfflineResult[] = [];
@@ -161,6 +208,8 @@ async function findTable(id: string): Promise<OfflineTable | null> {
 
 /** The table is on screen: its clock runs until the returned function is called. */
 export function watchTable(id: string): { resume: () => void; pause: () => void } {
+  const driver = drivers.get(id);
+  if (driver) return driver;
   let on = false;
   return {
     resume: () => {
@@ -194,7 +243,8 @@ export function localRequest(path: string, init: RequestInit = {}): Promise<unkn
   const m = PATH.exec(path);
   if (!m) return null;
   const body = typeof init.body === "string" ? JSON.parse(init.body) : {};
-  return answer(m[1], m[2], m[3] ?? "", body);
+  const driver = drivers.get(m[2]);
+  return driver ? driver.request(m[1], m[3] ?? "", body) : answer(m[1], m[2], m[3] ?? "", body);
 }
 
 async function answer(kind: string, id: string, action: string, body: any): Promise<unknown> {
@@ -202,31 +252,47 @@ async function answer(kind: string, id: string, action: string, body: any): Prom
   if (!table) {
     const old = (await offlineHistory()).find((r) => r.id === id);
     if (!old) throw new LocalError("Game not found", 404);
-    if (action === "/rematch") return rematch(old.options);
+    if (action === "/rematch") {
+      if (isNearbyRoom(id)) throw new LocalError("This table is closed", 400);
+      return rematch(old.options);
+    }
     if (kind === "rooms") return { room: old.room, players: old.players };
     return { game_state: old.state, players: old.players, roast_mode: !!old.room.roast_mode };
   }
+  if (action === "/rematch") return rematch(table.data.options);
+  if (action === "/quit") table.pause(); // the game stays saved
+  return askTable(table, OFFLINE_ME, kind, action, body);
+}
+
+/** One player's request at a table on this phone. */
+export function askTable(table: OfflineTable, me: string, kind: string, action: string, body: any): unknown {
   const d = table.data;
+  const host = d.room.creator_id === me;
+  const seat = /^\/players\/([^/]+)\/(autopilot|kick)$/.exec(action);
   try {
     if (kind === "rooms") {
-      if (action === "/rematch") return rematch(d.options);
-      if (action === "/roast") table.setRoast(!!body.enabled);
-      if (action === "/quit") table.pause(); // the game stays saved
+      if (action === "/roast") {
+        if (!host) throw new Error("Only the host can do this");
+        table.setRoast(!!body.enabled);
+      }
       return { room: d.room, players: d.players };
     }
-    if (action === "/shuffle-deal") table.dealCards(OFFLINE_ME);
-    else if (action === "/bid") table.bid(OFFLINE_ME, Number(body.bid));
-    else if (action === "/play") table.play(OFFLINE_ME, Number(body.card));
-    else if (action === "/next-round") table.markReady(OFFLINE_ME);
-    else if (action === "/challenge") table.challenge(OFFLINE_ME, String(body.target_id));
-    else if (action === "/challenge/respond") table.answer(OFFLINE_ME, !!body.accept);
-    else if (action === "/challenge/done") table.challengeDone(OFFLINE_ME);
+    if ((action === "/end" || seat) && !host) throw new Error("Only the host can do this");
+    if (action === "/shuffle-deal") table.dealCards(me);
+    else if (action === "/bid") table.bid(me, Number(body.bid));
+    else if (action === "/play") table.play(me, Number(body.card));
+    else if (action === "/next-round") table.markReady(me);
+    else if (action === "/challenge") table.challenge(me, String(body.target_id));
+    else if (action === "/challenge/respond") table.answer(me, !!body.accept);
+    else if (action === "/challenge/done") table.challengeDone(me);
     else if (action === "/end") table.end();
+    else if (seat?.[2] === "autopilot") table.autopilot(seat[1]);
+    else if (seat?.[2] === "kick") table.leave(seat[1]);
     else if (action) throw new Error("This isn't available offline");
   } catch (e) {
     throw new LocalError(e instanceof Error ? e.message : "That didn't work", 400);
   }
-  return { game_state: table.view(), players: table.data.players, roast_mode: !!table.data.room.roast_mode };
+  return { game_state: table.view(me), players: table.data.players, roast_mode: !!table.data.room.roast_mode };
 }
 
 function rematch(options: TableOptions) {

@@ -4,7 +4,8 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUser } from "@clerk/expo";
 import { useMyId } from "@/hooks/useMyId";
-import { isLocalRoom } from "@/lib/offline";
+import { isLocalRoom, isNearbyRoom } from "@/lib/offline";
+import { useSession } from "@/lib/nearby/session";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
@@ -49,6 +50,10 @@ export default function LeaderboardScreen() {
   const [confetti, setConfetti] = useState(false);
   const { id, past } = useLocalSearchParams<{ id: string; past?: string }>();
   const local = isLocalRoom(id);
+  // Friends nearby: only the host can start the next game, and only from the last one.
+  const nearby = isNearbyRoom(id);
+  const session = useSession();
+  const atTable = nearby && session?.gameId === id;
   const myId = useMyId(id);
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -148,7 +153,7 @@ export default function LeaderboardScreen() {
     load();
   }, [id]);
 
-  const backToLobby = () => (local ? router.dismissTo("/offline" as never) : router.replace("/(home)/lobby"));
+  const backToLobby = () => (local ? router.dismissTo((session ? "/offline/nearby" : "/offline") as never) : router.replace("/(home)/lobby"));
 
   // The ceremony lasts 12 seconds (or until closed).
   useEffect(() => {
@@ -320,11 +325,16 @@ export default function LeaderboardScreen() {
         style={[styles.footer, { paddingBottom: insets.bottom + space.lg }]}
         pointerEvents="box-none"
       >
-        <RoyalButton
+        {atTable && session?.role === "guest" && (
+          <RText variant="bodySmall" color={palette.textSoft} align="center" style={{ marginBottom: space.md }}>
+            {t(`Waiting for ${session.hostName} to start the next game…`, `${session.hostName} পরের খেলা শুরু করার অপেক্ষায়…`)}
+          </RText>
+        )}
+        {(!nearby || (atTable && session?.role === "host")) && <RoyalButton
           label={
             rematchNote
               ? t(`Join ${rematchNote.from_name}'s rematch`, `${rematchNote.from_name}-এর নতুন খেলায় বসো`)
-              : leaderboard.some((e) => e.clerk_user_id.startsWith("bot:"))
+              : !nearby && leaderboard.some((e) => e.clerk_user_id.startsWith("bot:"))
                 ? t("Play the bots again 🤖", "আবার বটের সাথে 🤖")
                 : t("Rematch 🔁", "আবার খেলি 🔁")
           }
@@ -332,7 +342,7 @@ export default function LeaderboardScreen() {
           loading={startingRematch}
           height={54}
           style={{ marginBottom: space.sm }}
-        />
+        />}
         <View style={{ flexDirection: "row", gap: space.sm }}>
           <RoyalButton label={t("Share", "শেয়ার")} variant="ghost" onPress={share} height={48} style={{ flex: 1 }} />
           <RoyalButton label={local ? t("Back", "ফিরে যাও") : t("Back to lobby", "লবিতে ফেরো")} variant="glass" onPress={backToLobby} height={48} style={{ flex: 1.4 }} />

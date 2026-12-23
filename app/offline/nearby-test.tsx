@@ -9,7 +9,7 @@ import * as Device from "expo-device";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Caps, Field, GlassPanel, RoyalBackground, RoyalButton, RText, ScreenHeader } from "@/components/royal";
 import { useT } from "@/lib/i18n";
-import { findHosts, localAddresses, NearbyGuest, NearbyHost, type GuestStatus, type Peer } from "@/lib/nearby/link";
+import { findHosts, localAddresses, NearbyGuest, NearbyHost, TEST_PORT, type GuestStatus, type Peer } from "@/lib/nearby/link";
 import { nearbyNative } from "@/lib/nearby/native";
 import { palette, radius, space } from "@/theme/tokens";
 
@@ -77,7 +77,7 @@ export default function NearbyTestScreen() {
       },
     });
     try {
-      await h.start();
+      await h.start(TEST_PORT);
       link.current = h;
       setMode("host");
       readMine();
@@ -92,7 +92,7 @@ export default function NearbyTestScreen() {
     setFound(null);
     setSearching(true);
     try {
-      setFound(await findHosts(nearbyNative));
+      setFound(await findHosts(nearbyNative, TEST_PORT));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -119,6 +119,7 @@ export default function NearbyTestScreen() {
           setStats((x) => ({ ...x, back: x.back + 1, last: ms, worst: Math.max(x.worst, ms), total: x.total + ms }));
         },
       },
+      TEST_PORT,
     );
     link.current = g;
     g.start();

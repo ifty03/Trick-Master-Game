@@ -15,7 +15,8 @@ import {
 } from "react-native";
 import { useLocalSearchParams, useRouter, useNavigation } from "expo-router";
 import { useMyId } from "@/hooks/useMyId";
-import { isLocalRoom } from "@/lib/offline";
+import { isLocalRoom, isNearbyRoom } from "@/lib/offline";
+import { getSession } from "@/lib/nearby/session";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -271,6 +272,7 @@ export default function GameScreen() {
   const navigation = useNavigation();
   // An offline table runs on this phone; everything else is the same.
   const local = isLocalRoom(id);
+  const nearby = isNearbyRoom(id);
   const myId = useMyId(id);
   const { isSocketReady } = useAuthContext();
   const insets = useSafeAreaInsets();
@@ -574,6 +576,8 @@ export default function GameScreen() {
       if (!gameState || gameState.phase === "finished") {
         return;
       }
+      // A nearby table that closed, or moved on to another game: nothing to leave.
+      if (nearby && getSession()?.gameId !== id) return;
 
       e.preventDefault();
       setQuitAction(e.data.action);
@@ -581,7 +585,7 @@ export default function GameScreen() {
     });
 
     return unsubscribe;
-  }, [navigation, gameState]);
+  }, [navigation, gameState, nearby, id]);
 
   const confirmQuit = async () => {
     setQuitModalVisible(false);
@@ -1459,7 +1463,7 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                 }}
               />
             )}
-            {!local && (hostMenuPlayer.status ?? "online") !== "left" && (
+            {(!local || nearby) && (hostMenuPlayer.status ?? "online") !== "left" && (
               <RoyalButton
                 label={t("Remove from the table", "টেবিল থেকে সরাও")}
                 variant="ghost"
@@ -1492,7 +1496,10 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         tone="ruby"
         icon="exit-outline"
         title={t("Leave the table?", "টেবিল ছেড়ে যাবে?")}
-        message={local ? t("Your game is saved on this phone. Continue it whenever you like.", "খেলাটা এই ফোনে রাখা থাকবে। যখন খুশি আবার চালিয়ে যেতে পারবে।") : t(
+        message={nearby && isHost ? t(
+          "The game runs on your phone. If you leave, it ends for everyone and the scores so far are kept.",
+          "খেলাটা তোমার ফোনে চলছে। তুমি গেলে সবার খেলা শেষ হয়ে যাবে, এখন পর্যন্ত স্কোর থাকবে।",
+        ) : local && !nearby ? t("Your game is saved on this phone. Continue it whenever you like.", "খেলাটা এই ফোনে রাখা থাকবে। যখন খুশি আবার চালিয়ে যেতে পারবে।") : t(
           "A bot plays your seat for the rest of the game so your friends can keep playing. Your score so far is kept, but you can't come back to this game.",
           "বাকি খেলায় তোমার জায়গায় বট খেলবে, যাতে বন্ধুরা খেলা চালিয়ে যেতে পারে। এখন পর্যন্ত স্কোর থাকবে, কিন্তু এই খেলায় আর ফিরতে পারবে না।",
         )}

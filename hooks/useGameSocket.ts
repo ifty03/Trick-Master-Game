@@ -35,8 +35,17 @@ export function useGameSocket(
   useEffect(() => {
     if (scope === "lobby" || !isLocalRoom(roomId)) return;
     const socket = localSocket(roomId);
-    const onGame = (g: unknown) => handlersRef.current.onGameState?.(g);
-    socket.on("game:state", onGame);
+    const h = handlersRef;
+    const on: [string, (e: any) => void][] = [
+      ["game:state", (e) => h.current.onGameState?.(e)],
+      ["room:players", (e) => h.current.onRoomPlayers?.(e)],
+      ["room:updated", (e) => h.current.onRoomUpdate?.(e)],
+      ["roast:hit", (e) => h.current.onRoastHit?.(e)],
+      ["roast:nickname", (e) => h.current.onRoastNickname?.(e)],
+      ["roast:revenge", (e) => h.current.onRoastRevenge?.(e)],
+      ["emote", (e) => h.current.onEmote?.(e)],
+    ];
+    on.forEach(([event, fn]) => socket.on(event, fn));
     const table = watchTable(roomId);
     if (AppState.currentState !== "background") table.resume();
     const sub = AppState.addEventListener("change", (s) => {
@@ -45,7 +54,7 @@ export function useGameSocket(
     });
     return () => {
       sub.remove();
-      socket.off("game:state", onGame);
+      on.forEach(([event, fn]) => socket.off(event, fn));
       table.pause();
     };
   }, [scope, roomId]);

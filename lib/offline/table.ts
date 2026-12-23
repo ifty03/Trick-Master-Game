@@ -5,11 +5,11 @@
 // It knows nothing about storage, screens or React; lib/offline/index.ts
 // connects it to those.
 
-import type { GameState, PlayerRoundResult, Room, RoomPlayer } from "@/types/game";
+import type { GameState, PlayerRoundResult, PlayerStatus, Room, RoomPlayer } from "@/types/game";
 import { chooseBid, choosePlay } from "./rules/autopilot";
 import { botBrain, botView, cautionOf } from "./rules/botBrain";
 import { BOT_CHALLENGE_CHANCE, BOT_NAMES, BOT_PREFIX, MAX_BOTS, isBotId, type BotLevel } from "./rules/bots";
-import { deadlineFor, isBot } from "./rules/deadlines";
+import { TURN_MS, deadlineFor, isBot } from "./rules/deadlines";
 import {
   applyBid,
   applyPlay,
@@ -57,9 +57,19 @@ export interface TableData {
   seenAt: number;
 }
 
+/** Someone with a phone at the table (nearby play). The first one is the host. */
+export interface Person {
+  id: string;
+  name: string;
+}
+
+export const MAX_PLAYERS = 10;
+
 export interface TableHooks {
   /** The game changed: show it and save it. */
   onChange: (table: OfflineTable) => void;
+  /** Someone went away, came back, or left. */
+  onPlayers?: (table: OfflineTable) => void;
   onFinish: (table: OfflineTable) => void;
 }
 
@@ -72,12 +82,14 @@ export class OfflineTable {
     private hooks: TableHooks,
   ) {}
 
-  static create(id: string, options: TableOptions, hooks: TableHooks): OfflineTable {
+  static create(id: string, options: TableOptions, hooks: TableHooks, seated?: Person[]): OfflineTable {
     const now = Date.now();
     const at = new Date(now).toISOString();
-    const bots = Math.min(MAX_BOTS, Math.max(1, Math.floor(options.bots)));
+    const humans = seated ?? [{ id: OFFLINE_ME, name: options.username }];
+    const bots = Math.min(MAX_BOTS, MAX_PLAYERS - humans.length, Math.max(seated ? 0 : 1, Math.floor(options.bots)));
+    if (humans.length + bots < 2) throw new Error("A table needs at least 2 players");
     const people = [
-      { id: OFFLINE_ME, name: options.username },
+      ...humans,
       ...Array.from({ length: bots }, (_, i) => ({ id: `${BOT_PREFIX}${id}:${i + 1}`, name: BOT_NAMES[i] as string })),
     ];
     const seats = shuffledSeatOrders(people.length);
@@ -95,8 +107,8 @@ export class OfflineTable {
       .sort((a, b) => a.seat_order - b.seat_order);
     const room = {
       id,
-      name: "Offline",
-      creator_id: OFFLINE_ME,
+      name: seated ? `${humans[0].name}'s table` : "Offline",
+      creator_id: humans[0].id,
       status: "playing",
       cards_per_player: options.cardsPerPlayer,
       total_rounds: options.totalRounds,
@@ -107,7 +119,7 @@ export class OfflineTable {
       allow_spectators: false,
       roast_mode: options.roastMode,
       challenge_mode: options.challengeMode,
-      practice: true,
+      practice: !seated,
       bot_level: options.botLevel,
       friends_only: false,
       created_at: at,
@@ -143,6 +155,14 @@ export class OfflineTable {
   /** Someone is looking at the table: run the timers. Time spent away doesn't count. */
   resume() {
     if (this.running || this.finished) return;
+    this.settle();
+    this.running = true;
+    this.changed(false);
+  }
+
+  /** While the clock is stopped, move every time forward so none of it was used up. */
+  private settle() {
+    if (this.running || this.finished) return;
     const d = this.data;
     const now = Date.now();
     const away = Math.max(0, now - d.seenAt);
@@ -153,8 +173,6 @@ export class OfflineTable {
       challenges: (d.engine.challenges ?? []).map((c) => ({ ...c, createdAt: c.createdAt + away, expiresAt: c.expiresAt + away })),
     };
     d.seenAt = now;
-    this.running = true;
-    this.changed(false);
   }
 
   /** Nobody is looking (another screen or another app): everything waits. */
@@ -250,11 +268,13 @@ export class OfflineTable {
   // ── Moves. A move that comes too late changes nothing, as on the server. ──
 
   dealCards(userId: string) {
+    this.settle();
     const s = this.data.engine;
     if (s.phase === "dealing" && s.dealerSeat === this.seatOf(userId)) this.stepDeal();
   }
 
   bid(userId: string, bid: number) {
+    this.settle();
     const s = this.data.engine;
     const already = s.bids[userId];
     if (s.phase !== "bidding" || s.currentTurnSeat !== this.seatOf(userId) || (already !== null && already !== undefined)) return;
@@ -262,11 +282,13 @@ export class OfflineTable {
   }
 
   play(userId: string, card: number) {
+    this.settle();
     const s = this.data.engine;
     if (s.phase === "playing" && s.currentTurnSeat === this.seatOf(userId)) this.stepPlay(userId, card);
   }
 
   markReady(userId: string) {
+    this.settle();
     if (this.data.engine.phase !== "scoring") return;
     this.data.ready = [...new Set([...this.data.ready, userId])];
     if (this.online().every((p) => this.data.ready.includes(p.clerk_user_id))) return this.stepNextRound();
@@ -274,6 +296,7 @@ export class OfflineTable {
   }
 
   challenge(userId: string, targetId: string) {
+    this.settle();
     const d = this.data;
     if (d.engine.phase !== "challenge") return;
     const now = Date.now();
@@ -290,6 +313,7 @@ export class OfflineTable {
   }
 
   answer(userId: string, accept: boolean) {
+    this.settle();
     const d = this.data;
     const now = Date.now();
     const mine = d.engine.challenges?.find((c) => c.targetId === userId && c.status === "pending");
@@ -301,6 +325,7 @@ export class OfflineTable {
   }
 
   challengeDone(userId: string) {
+    this.settle();
     if (this.data.engine.phase !== "challenge") return;
     this.data.ready = [...new Set([...this.data.ready, userId])];
     if (this.everyoneDone()) return this.stepStartPlay();
@@ -313,8 +338,65 @@ export class OfflineTable {
   }
 
   setRoast(enabled: boolean) {
+    this.settle();
     this.data.room = { ...this.data.room, roast_mode: enabled };
     this.changed(false);
+  }
+
+  // ── People coming and going (nearby play), as on the server ──
+
+  has(userId: string) {
+    const p = this.data.players.find((x) => x.clerk_user_id === userId);
+    return !!p && p.status !== "left";
+  }
+
+  private setStatus(userId: string, status: PlayerStatus) {
+    this.data.players = this.data.players.map((p) => (p.clerk_user_id === userId ? { ...p, status } : p));
+    this.hooks.onPlayers?.(this);
+  }
+  private statusOf(userId: string) {
+    return this.data.players.find((p) => p.clerk_user_id === userId)?.status;
+  }
+  private isDue(userId: string) {
+    return currentActor(this.data.engine, this.inputs())?.clerkUserId === userId;
+  }
+
+  /** Lost the connection: a short wait, then the autopilot covers for them. */
+  setAway(userId: string) {
+    if (this.finished || this.statusOf(userId) !== "online") return;
+    this.settle();
+    this.setStatus(userId, "away");
+    if (this.isDue(userId)) this.data.deadline = Math.min(this.data.deadline ?? Infinity, Date.now() + TURN_MS.away);
+    this.changed();
+  }
+
+  /** Back again: they get their seat, and a fair time to think. */
+  setOnline(userId: string) {
+    const was = this.statusOf(userId);
+    if (this.finished || (was !== "away" && was !== "autopilot")) return;
+    this.settle();
+    this.setStatus(userId, "online");
+    if (this.isDue(userId)) this.data.deadline = Math.max(this.data.deadline ?? 0, Date.now() + 30_000);
+    this.changed();
+  }
+
+  /** Left for good, or removed by the host: a bot finishes their seat. */
+  leave(userId: string) {
+    if (this.finished || !this.has(userId)) return;
+    this.settle();
+    this.setStatus(userId, "left");
+    if (this.data.players.filter((p) => p.status !== "left").length < 2) return this.finish();
+    if (this.isDue(userId)) this.schedule();
+    this.changed();
+  }
+
+  /** The host lets the bot play for someone now instead of waiting. */
+  autopilot(userId: string) {
+    if (this.finished || !this.has(userId)) return;
+    this.settle();
+    this.setStatus(userId, "autopilot");
+    if (this.isDue(userId)) this.schedule();
+    this.changed();
   }
 
   // ── Roasts ──
@@ -370,6 +452,8 @@ export class OfflineTable {
     d.engine = applyBid(d.engine, this.inputs(), userId, bid, { challengeMode: !!d.room.challenge_mode });
     if (d.engine.phase === "challenge") {
       d.ready = [];
+      // Nobody here to throw a challenge: go straight to play.
+      if (!this.online().length) return this.stepStartPlay();
       this.schedule();
       this.botsMayChallenge();
     } else this.schedule();
@@ -447,6 +531,8 @@ export class OfflineTable {
     const actor = currentActor(s, this.inputs());
     if (!actor) return;
     const uid = actor.clerkUserId;
+    // Someone away who runs out of time is on autopilot until they return.
+    if (this.statusOf(uid) === "away") this.setStatus(uid, "autopilot");
     if (s.phase === "dealing") return this.stepDeal();
     const hand = s.hands[uid] ?? [];
     if (s.phase === "bidding") {

@@ -59,6 +59,8 @@ export const languagePref = createPref<"en" | "bn">("pref.language", "en");
 export const announcerLanguagePref = createPref<"en" | "bn">("pref.announcerLanguage", "bn");
 /** Your name at offline tables, where there is no account to take it from. */
 export const offlineNamePref = createPref<string>("pref.offlineName", "");
+/** Tells this phone apart from the others in nearby play. Made up on the phone, never sent online. */
+export const deviceKeyPref = createPref<string>("pref.deviceKey", "");
 /** How well the bots play in practice games: the last level picked. */
 export type BotLevel = "easy" | "normal" | "hard";
 export const botLevelPref = createPref<BotLevel>("pref.botLevel", "normal");

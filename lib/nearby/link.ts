@@ -6,6 +6,8 @@ import type { Address, NearbyNative } from "./native";
 
 /** Every table listens here, so a guest can find it without typing anything. */
 export const NEARBY_PORT = 47823;
+/** The connection test uses its own, so it never shows up as a table. */
+export const TEST_PORT = 47824;
 /** Goes up when the messages change: phones on different versions can't play together. */
 export const NEARBY_VERSION = 1;
 
@@ -22,6 +24,9 @@ type Frame =
   | { t: "hello"; v: number; key: string; name: string }
   | { t: "welcome"; v: number; name: string }
   | { t: "sorry"; reason: "version" }
+  /** Asked before joining: whose table is this? */
+  | { t: "who" }
+  | { t: "table"; v: number; d: unknown }
   | { t: "ping" }
   | { t: "bye" }
   | { t: "msg"; d: unknown };
@@ -64,6 +69,52 @@ export async function findHosts(native: NearbyNative, port = NEARBY_PORT): Promi
   return hosts.length ? native.scan(hosts, port, 1200) : [];
 }
 
+/** A table seen on this network. */
+export interface TableAd<T = any> {
+  address: string;
+  version: number;
+  info: T;
+}
+
+/** Find the tables on this network and ask each whose it is. */
+export async function lookAround<T>(native: NearbyNative, port = NEARBY_PORT): Promise<TableAd<T>[]> {
+  const hosts = await findHosts(native, port);
+  const ads = await Promise.all(hosts.map((h) => askTable<T>(native, h, port)));
+  return ads.filter((a): a is TableAd<T> => a !== null);
+}
+
+async function askTable<T>(native: NearbyNative, address: string, port: number): Promise<TableAd<T> | null> {
+  // The answer can arrive before connect() has told us our connection's id.
+  const lines: { id: number; text: string }[] = [];
+  let id: number | null = null;
+  let answer: (ad: TableAd<T> | null) => void = () => {};
+  const read = () => {
+    for (const l of lines) {
+      const f = l.id === id ? unpack(l.text) : null;
+      if (f?.t === "table") answer({ address, version: f.v, info: f.d as T });
+    }
+  };
+  const sub = native.addListener("onLine", (l) => {
+    lines.push(l);
+    read();
+  });
+  try {
+    id = await native.connect(address, port, 2000);
+    const got = new Promise<TableAd<T> | null>((resolve) => {
+      answer = resolve;
+      setTimeout(() => resolve(null), 2000);
+    });
+    native.send(id, pack({ t: "who" }));
+    read();
+    return await got;
+  } catch {
+    return null;
+  } finally {
+    sub.remove();
+    if (id !== null) native.close(id).catch(() => {});
+  }
+}
+
 // ── Host ──
 
 export interface Peer {
@@ -76,9 +127,12 @@ export interface Peer {
 export interface HostEvents {
   onPeers?: (peers: Peer[]) => void;
   onMessage?: (key: string, data: any) => void;
+  /** What someone looking for tables is told about this one. */
+  info?: () => unknown;
 }
 
 export class NearbyHost {
+  private port = NEARBY_PORT;
   private subs: { remove: () => void }[] = [];
   private conns = new Map<number, { key: string | null; heard: number }>();
   private people = new Map<string, Peer & { conn: number | null }>();
@@ -95,6 +149,7 @@ export class NearbyHost {
   }
 
   async start(port = NEARBY_PORT) {
+    this.port = port;
     this.subs = [
       this.native.addListener("onAccept", ({ id }) => this.conns.set(id, { key: null, heard: Date.now() })),
       this.native.addListener("onLine", ({ id, text }) => this.heard(id, text)),
@@ -123,6 +178,33 @@ export class NearbyHost {
     await this.native.stop();
   }
 
+  /** Back from the background: nobody was silent, we were just not listening. */
+  async wake() {
+    const now = Date.now();
+    this.conns.forEach((c) => (c.heard = now));
+    // The phone may have closed our ear meanwhile. The old one can take a moment to let go.
+    for (let i = 0; i < 6 && this.timer; i++) {
+      try {
+        await this.native.listen(this.port);
+        return;
+      } catch {
+        await new Promise((r) => setTimeout(r, 500));
+      }
+    }
+  }
+
+  /** Send someone away, with a last message saying why. */
+  remove(key: string, why?: unknown) {
+    const conn = this.people.get(key)?.conn;
+    this.people.delete(key);
+    if (conn === null || conn === undefined) return;
+    if (why !== undefined) this.native.send(conn, pack({ t: "msg", d: why }));
+    this.native.send(conn, pack({ t: "bye" }));
+    const c = this.conns.get(conn);
+    if (c) c.key = null;
+    setTimeout(() => this.native.close(conn).catch(() => {}), 300);
+  }
+
   send(key: string, data: unknown) {
     const conn = this.people.get(key)?.conn;
     if (conn === null || conn === undefined) return false;
@@ -136,6 +218,9 @@ export class NearbyHost {
     c.heard = Date.now();
     const f = unpack(text);
     if (!f) return;
+    if (f.t === "who" && c.key === null) {
+      return this.native.send(id, pack({ t: "table", v: NEARBY_VERSION, d: this.events.info?.() ?? null }));
+    }
     if (f.t === "hello" && c.key === null) return this.hello(id, f);
     if (c.key === null) return; // must say hello first
     if (f.t === "msg") this.events.onMessage?.(c.key, f.d);

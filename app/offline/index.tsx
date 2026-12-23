@@ -10,8 +10,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BotLevelPicker } from "@/components/BotLevelPicker";
 import { Caps, Field, GlassPanel, Rise, RoyalBackground, RoyalButton, RText, ScreenHeader, Stepper, Toggle } from "@/components/royal";
 import { useT } from "@/lib/i18n";
-import { OFFLINE_ME, offlineHistory, savedTable, startOffline, type OfflineResult } from "@/lib/offline";
-import { botLevelPref, offlineNamePref, usePref } from "@/lib/prefs";
+import { localMe, offlineHistory, savedTable, startOffline, type OfflineResult } from "@/lib/offline";
+import { botLevelPref, deviceKeyPref, offlineNamePref, usePref } from "@/lib/prefs";
 import { palette, radius, space } from "@/theme/tokens";
 
 type Saved = NonNullable<Awaited<ReturnType<typeof savedTable>>>;
@@ -34,7 +34,7 @@ export default function OfflineScreen() {
   useFocusEffect(
     useCallback(() => {
       let on = true;
-      Promise.all([savedTable(), offlineHistory()]).then(([s, h]) => {
+      Promise.all([savedTable(), offlineHistory(), deviceKeyPref.ready]).then(([s, h]) => {
         if (!on) return;
         setSaved(s);
         setHistory(h);
@@ -88,9 +88,24 @@ export default function OfflineScreen() {
           </Rise>
         )}
 
+        <Rise>
+          <GlassPanel radius={radius.xl} style={styles.panel}>
+            <Caps color={palette.gold300}>{t("Friends beside you", "পাশের বন্ধুরা")}</Caps>
+            <RText variant="bodySmall" color={palette.textSoft}>
+              {t("Play together on the same Wi-Fi or one phone's hotspot. No internet needed.", "একই ওয়াইফাই বা একজনের হটস্পটে একসাথে খেলো। ইন্টারনেট লাগবে না।")}
+            </RText>
+            <RoyalButton
+              label={t("Play with friends nearby", "পাশের বন্ধুদের সাথে খেলো")}
+              variant="glass"
+              onPress={() => router.push("/offline/nearby" as never)}
+              icon={<Ionicons name="people-outline" size={16} color={palette.gold200} />}
+            />
+          </GlassPanel>
+        </Rise>
+
         <Rise index={1}>
           <GlassPanel radius={radius.xl} style={styles.panel}>
-            <Caps color={palette.gold300}>{t("New game", "নতুন খেলা")}</Caps>
+            <Caps color={palette.gold300}>{t("Play the bots", "বটের সাথে খেলো")}</Caps>
             <Field
               label={t("Your name", "তোমার নাম")}
               icon="person-outline"
@@ -142,10 +157,10 @@ export default function OfflineScreen() {
           <Rise index={2} style={{ gap: space.sm }}>
             <Caps color={palette.gold300}>{t("Past offline games", "আগের অফলাইন খেলা")}</Caps>
             {history.map((h) => {
-              const mine = h.state.scores[OFFLINE_ME] ?? 0;
+              const mine = h.state.scores[localMe(h.id)] ?? 0;
               // Same order as the results page, ties included.
               const order = [...h.players].sort((a, b) => (h.state.scores[b.clerk_user_id] ?? 0) - (h.state.scores[a.clerk_user_id] ?? 0));
-              const rank = 1 + order.findIndex((p) => p.clerk_user_id === OFFLINE_ME);
+              const rank = 1 + order.findIndex((p) => p.clerk_user_id === localMe(h.id));
               return (
                 <Pressable key={h.id} accessibilityRole="button" onPress={() => router.push(`/offline/results/${h.id}?past=1` as never)}>
                   <GlassPanel radius={radius.lg} style={styles.past}>
