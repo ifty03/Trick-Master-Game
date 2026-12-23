@@ -4,6 +4,7 @@
 // would. A guest's phone runs nothing: its screens ask the host for every move
 // and are told what changed. Each guest is only ever sent their own cards.
 
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSyncExternalStore } from "react";
 import type { GameState, Room, RoomPlayer } from "@/types/game";
 import {
@@ -19,7 +20,8 @@ import {
   tableAct,
   type TableOptions,
 } from "@/lib/offline";
-import { MAX_PLAYERS, OfflineTable } from "@/lib/offline/table";
+import { MAX_PLAYERS, OfflineTable, type TableData } from "@/lib/offline/table";
+import { isBotId } from "@/lib/offline/rules/bots";
 import { deviceKeyPref } from "@/lib/prefs";
 import { NEARBY_PORT, NEARBY_VERSION, NearbyGuest, NearbyHost, lookAround, type GuestStatus, type Peer, type TableAd } from "./link";
 import type { NearbyNative } from "./native";
@@ -61,6 +63,8 @@ export interface SessionState {
 export type EndReason = "closed" | "lost" | "version" | "playing" | "full" | "removed";
 
 export interface TableInfo {
+  /** The host, so a guest can find the same table at a new address. */
+  id: string;
   name: string;
   players: number;
   playing: boolean;
@@ -78,6 +82,58 @@ type FromHost =
 type FromGuest = { k: "req"; n: number; id: string; kind: string; action: string; body: any } | { k: "act"; n: number; id: string; event: string; payload: any };
 
 const ANSWER_MS = 6000;
+
+// ── Kept on the phone ──
+
+const HOSTED_KEY = "nearby.hosted";
+const LAST_KEY = "nearby.last";
+/** After this, nobody is coming back to that table. */
+const LAST_MS = 12 * 60 * 60_000;
+
+let writing: Promise<unknown> = Promise.resolve();
+const write = (key: string, value: unknown) => {
+  const json = value === null ? null : JSON.stringify(value);
+  const job = () => (json === null ? AsyncStorage.removeItem(key) : AsyncStorage.setItem(key, json));
+  writing = writing.then(job, job).catch(() => {});
+};
+async function read<T>(key: string): Promise<T | null> {
+  await writing;
+  try {
+    const raw = await AsyncStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The host's unfinished game, saved after every move in case the app closes. */
+interface Hosted {
+  data: TableData;
+  name: string;
+  banned: string[];
+  names: [string, { asked: string; name: string }][];
+}
+export async function savedNearby(): Promise<{ round: number; rounds: number; friends: string[] } | null> {
+  const h = await read<Hosted>(HOSTED_KEY);
+  if (!h?.data?.engine || h.data.engine.phase === "finished") return null;
+  return {
+    round: h.data.engine.currentRound,
+    rounds: h.data.options.totalRounds,
+    friends: h.data.players.filter((p) => !isBotId(p.clerk_user_id) && p.status !== "left" && p.clerk_user_id !== h.data.room.creator_id).map((p) => p.username),
+  };
+}
+
+/** The running game this phone was a guest at, to get back in after a restart. */
+export interface LastTable {
+  hostId: string;
+  hostName: string;
+  gameId: string;
+  at: number;
+}
+export async function lastTable(): Promise<LastTable | null> {
+  const l = await read<LastTable>(LAST_KEY);
+  return l && Date.now() - l.at < LAST_MS ? l : null;
+}
 
 // ── What the screens see ──
 
@@ -125,6 +181,28 @@ export async function openTable(native: NearbyNative, name: string, settings: Se
   const s = new HostSession(native, await deviceKey(), cleanName(name), settings);
   await s.open(port);
   current = s;
+  write(LAST_KEY, null);
+}
+
+/** Host: bring back the game that was running when the app closed. It waits until the host continues it. */
+export async function reopenTable(native: NearbyNative, port = NEARBY_PORT): Promise<boolean> {
+  await leaveSession();
+  const h = await read<Hosted>(HOSTED_KEY);
+  if (!h?.data?.engine || h.data.engine.phase === "finished") return false;
+  const s = new HostSession(native, await deviceKey(), h.name, h.data.options);
+  s.restore(h);
+  await s.open(port);
+  current = s;
+  return true;
+}
+
+/** Guest: back into the game this phone was at. False if that table isn't on this network. */
+export async function rejoinLast(native: NearbyNative, name: string, port = NEARBY_PORT): Promise<boolean> {
+  const last = await lastTable();
+  const table = last && (await findTables(native, port)).find((a) => a.info.id === last.hostId);
+  if (!table) return false;
+  await joinTable(native, table.address, name, port);
+  return true;
 }
 
 export async function joinTable(native: NearbyNative, address: string, name: string, port = NEARBY_PORT) {
@@ -148,8 +226,10 @@ export function startNearby(): string {
   if (!(current instanceof HostSession)) throw new Error("Only the host can start the game");
   return current.start();
 }
-/** The app went to the background or came back. */
-export const sessionAwake = () => current instanceof HostSession && current.wake();
+/** Host: finish the running game now, with the scores so far. */
+export const endNearby = () => current instanceof HostSession && current.endGame();
+/** The app is on screen again. */
+export const sessionAwake = () => current?.wake();
 
 /** Guests are taken to a game the moment the host starts it. */
 export const guestGame = (s: SessionState | null) => (s?.role === "guest" && s.playing ? s.gameId : null);
@@ -189,7 +269,7 @@ export class HostSession {
     this.link = new NearbyHost(native, name, {
       onPeers: (p) => this.peers(p),
       onMessage: (k, d) => this.message(k, d),
-      info: (): TableInfo => ({ name: this.name, players: this.view.members.length, playing: this.view.playing }),
+      info: (): TableInfo => ({ id: this.me, name: this.name, players: this.view.members.length, playing: this.view.playing }),
     });
   }
 
@@ -293,11 +373,12 @@ export class HostSession {
       if (p.online && this.away.delete(p.key) && !back.includes(p.key)) back.push(p.key);
     }
     this.update({
-      members: [{ id: this.me, name: this.name, online: true }, ...ok.map((p) => ({ id: nearbyId(p.key), name: this.nameFor(p), online: p.online }))],
+      members: this.membersNow(ok),
     });
-    // A phone that was away missed everything: show it the game as it is now.
+    // A phone that was away missed everything: show it the game as it is now,
+    // or how it ended.
     const t = this.table;
-    if (this.view.playing && t) {
+    if (t) {
       back.forEach((k) => {
         t.setOnline(nearbyId(k));
         this.link.send(k, { k: "ev", now: Date.now(), id: t.data.id, event: "room:players", payload: t.data.players } satisfies FromHost);
@@ -306,6 +387,20 @@ export class HostSession {
     }
   }
   private away = new Set<string>();
+
+  /** During a game: everyone with a seat, even if their phone isn't back yet. */
+  private membersNow(list: Peer[]): Member[] {
+    const host = { id: this.me, name: this.name, online: true };
+    const t = this.view.playing ? this.table : null;
+    if (!t) return [host, ...list.map((p) => ({ id: nearbyId(p.key), name: this.nameFor(p), online: p.online }))];
+    const on = new Set(list.filter((p) => p.online).map((p) => nearbyId(p.key)));
+    return [
+      host,
+      ...t.data.players
+        .filter((p) => p.clerk_user_id !== this.me && !isBotId(p.clerk_user_id) && p.status !== "left")
+        .map((p) => ({ id: p.clerk_user_id, name: p.username, online: on.has(p.clerk_user_id) })),
+    ];
+  }
 
   /** Two friends with the same name become "Rafi" and "Rafi 2", and stay that way. */
   private names = new Map<string, { asked: string; name: string }>();
@@ -328,13 +423,47 @@ export class HostSession {
     const seated = this.view.members.filter((m) => m.online).map(({ id, name }) => ({ id, name }));
     if (seated.length + this.view.settings.bots < 2) throw new LocalError("You need at least one more player or a bot", 400);
     const id = newNearbyId();
-    const table = OfflineTable.create(
-      id,
-      { ...this.view.settings, username: this.name },
-      { onChange: (t) => this.changed(t), onPlayers: (t) => this.toAll(t.data.id, "room:players", t.data.players), onFinish: () => this.finished() },
-      seated,
-    );
+    const table = OfflineTable.create(id, { ...this.view.settings, username: this.name }, this.hooks, seated);
     this.drop();
+    this.drive(table);
+    this.save();
+    this.update({ gameId: id, playing: true, paused: false });
+    return id;
+  }
+
+  /** After the app was closed: the same game, with everyone still on their way back. */
+  restore(h: Hosted) {
+    const data: TableData = {
+      ...h.data,
+      // The last moves before the app closed may be missing here. Guests must take this as newer.
+      rev: h.data.rev + 1000,
+      players: h.data.players.map((p) => (p.clerk_user_id === this.me || isBotId(p.clerk_user_id) || p.status === "left" ? p : { ...p, status: "away" as const })),
+    };
+    this.banned = new Set(h.banned);
+    this.names = new Map(h.names);
+    this.drive(new OfflineTable(data, this.hooks));
+    this.view = { ...this.view, gameId: data.id, playing: true, paused: true };
+    this.view.members = this.membersNow([]);
+  }
+
+  endGame() {
+    this.table?.end();
+  }
+
+  private hooks = {
+    onChange: (t: OfflineTable) => this.changed(t),
+    onPlayers: (t: OfflineTable) => this.toAll(t.data.id, "room:players", t.data.players),
+    onFinish: () => this.finished(),
+  };
+
+  private save() {
+    if (!this.table || this.table.finished) return;
+    write(HOSTED_KEY, { data: this.table.data, name: this.name, banned: [...this.banned], names: [...this.names] } satisfies Hosted);
+  }
+
+  /** Answer the screens and the guests from this table. */
+  private drive(table: OfflineTable) {
+    const id = table.data.id;
     this.table = table;
     setDriver(id, {
       request: (kind, action, body) => this.request(this.me, kind, action, body),
@@ -349,13 +478,12 @@ export class HostSession {
         this.update({ paused: true });
       },
     });
-    this.update({ gameId: id, playing: true, paused: false });
-    return id;
   }
 
   private changed(t: OfflineTable) {
     if (t !== this.table) return;
     if (t.finished) saveTableResult(t);
+    else this.save();
     localSocket(t.data.id).push("game:state", t.view(this.me));
     this.guests().forEach((k) => this.showGame(k));
   }
@@ -376,7 +504,9 @@ export class HostSession {
   }
 
   private finished() {
-    this.update({ playing: false, paused: false });
+    write(HOSTED_KEY, null);
+    this.view = { ...this.view, playing: false, paused: false };
+    this.update({ members: this.membersNow(this.link.peers) });
   }
 
   private async request(from: string, kind: string, action: string, body: any): Promise<unknown> {
@@ -453,7 +583,7 @@ export class GuestSession {
   private reason: EndReason | null = null;
 
   constructor(
-    native: NearbyNative,
+    private native: NearbyNative,
     key: string,
     name: string,
     address: string,
@@ -480,7 +610,7 @@ export class GuestSession {
       playing: false,
       paused: false,
     };
-    this.link = new NearbyGuest(native, address, { key, name }, { onStatus: (s, h) => this.status(s, h), onMessage: (m) => this.message(m) }, port);
+    this.link = new NearbyGuest(native, address, { key, name }, { onStatus: (s, h) => this.status(s, h), onMessage: (m) => this.message(m), locate: () => this.locate(port) }, port);
   }
 
   open() {
@@ -488,7 +618,19 @@ export class GuestSession {
     this.link.start();
   }
 
+  wake() {
+    this.link.wake();
+  }
+
+  /** Where the host is now, if its address changed. */
+  private async locate(port: number) {
+    const tables = await findTables(this.native, port);
+    return tables.find((a) => a.info.id === this.view.hostId)?.address ?? null;
+  }
+
+  /** Leaving on purpose: nothing to come back to. */
   async leave() {
+    write(LAST_KEY, null);
     this.finish();
     this.tell(null);
     await this.link.stop();
@@ -525,12 +667,19 @@ export class GuestSession {
   private message(m: FromHost) {
     if (this.over || !m || typeof m !== "object") return;
     const by = Date.now() - m.now;
-    if (m.k === "no") this.reason = m.reason;
-    else if (m.k === "lobby") {
+    if (m.k === "no") {
+      this.reason = m.reason;
+      if (m.reason === "removed" || m.reason === "playing") write(LAST_KEY, null);
+    } else if (m.k === "lobby") {
       const before = this.view.gameId;
       if (m.lobby.gameId !== before) {
         if (before) setDriver(before, null);
         if (m.lobby.gameId) this.enter(m.lobby.gameId);
+      }
+      // The first word from a new table replaces whatever this phone was at before.
+      if (!this.view.hostId || m.lobby.playing !== this.view.playing || m.lobby.gameId !== before) {
+        const { hostId, hostName, gameId, playing } = m.lobby;
+        write(LAST_KEY, playing && gameId ? ({ hostId, hostName, gameId, at: Date.now() } satisfies LastTable) : null);
       }
       this.update(m.lobby);
     } else if (m.k === "ev") {

@@ -16,15 +16,21 @@ import { nearbyNative } from "@/lib/nearby/native";
 import {
   changeSettings,
   DEFAULT_SETTINGS,
+  endNearby,
   findTables,
   joinTable,
+  lastTable,
   leaveSession,
   openTable,
+  rejoinLast,
   removeMember,
+  reopenTable,
+  savedNearby,
   startNearby,
   takeEnded,
   useSession,
   type EndReason,
+  type LastTable,
   type SessionState,
   type TableInfo,
 } from "@/lib/nearby/session";
@@ -110,7 +116,9 @@ export default function NearbyScreen() {
         title={session?.role === "host" ? t("Close the table?", "টেবিল বন্ধ করবে?") : t("Leave the table?", "টেবিল ছেড়ে যাবে?")}
         message={
           session?.role === "host"
-            ? t("Everyone here will be disconnected.", "এখানে থাকা সবাই বিচ্ছিন্ন হয়ে যাবে।")
+            ? session.playing
+              ? t("Everyone will be disconnected. The game stays saved on this phone, so you can continue it later.", "সবাই বিচ্ছিন্ন হয়ে যাবে। খেলাটা এই ফোনে রাখা থাকবে, পরে চালিয়ে যেতে পারবে।")
+              : t("Everyone here will be disconnected.", "এখানে থাকা সবাই বিচ্ছিন্ন হয়ে যাবে।")
             : t("You can join again while the table is open.", "টেবিল খোলা থাকলে আবার যোগ দিতে পারবে।")
         }
         footer={
@@ -137,7 +145,9 @@ function Finder({ notice, onAct }: { notice: string | null; onAct: () => void })
   const t = useT();
   const { user } = useUser();
   const [name, setName] = usePref(offlineNamePref);
-  const [busy, setBusy] = useState<"host" | "search" | null>(null);
+  const [busy, setBusy] = useState<"host" | "search" | "reopen" | "rejoin" | null>(null);
+  const [saved, setSaved] = useState<Awaited<ReturnType<typeof savedNearby>>>(null);
+  const [last, setLast] = useState<LastTable | null>(null);
   const [found, setFound] = useState<TableAd<TableInfo>[] | null>(null);
   const [typed, setTyped] = useState("");
   const [typing, setTyping] = useState(false);
@@ -157,6 +167,50 @@ function Finder({ notice, onAct }: { notice: string | null; onAct: () => void })
     return () => sub.remove();
   }, []);
 
+  useEffect(() => {
+    let on = true;
+    Promise.all([savedNearby(), lastTable()]).then(([s, l]) => {
+      if (!on) return;
+      setSaved(s);
+      setLast(l);
+    });
+    return () => {
+      on = false;
+    };
+  }, []);
+
+  const cantOpen = () => setError(t("Couldn't open a table. Close the app fully and try again.", "টেবিল খোলা গেল না। অ্যাপ পুরো বন্ধ করে আবার চেষ্টা করো।"));
+
+  const reopen = async () => {
+    if (!nearbyNative || busy) return;
+    onAct();
+    setError(null);
+    setBusy("reopen");
+    try {
+      if (await reopenTable(nearbyNative)) return;
+      setSaved(null);
+    } catch {
+      cantOpen();
+    }
+    setBusy(null);
+  };
+
+  const rejoin = async () => {
+    if (!nearbyNative || busy || !last) return;
+    onAct();
+    setError(null);
+    setBusy("rejoin");
+    const ok = await rejoinLast(nearbyNative, me).catch(() => false);
+    if (ok) return;
+    setBusy(null);
+    setError(
+      t(
+        `${last.hostName}'s table isn't here. Get on the same Wi-Fi or hotspot, and ask ${last.hostName} to continue the game.`,
+        `${last.hostName}-এর টেবিল পাওয়া গেল না। একই ওয়াইফাই বা হটস্পটে আসো, আর ${last.hostName}-কে খেলাটা চালিয়ে যেতে বলো।`,
+      ),
+    );
+  };
+
   const host = async () => {
     if (!nearbyNative || busy) return;
     onAct();
@@ -166,7 +220,7 @@ function Finder({ notice, onAct }: { notice: string | null; onAct: () => void })
     try {
       await openTable(nearbyNative, me, DEFAULT_SETTINGS);
     } catch {
-      setError(t("Couldn't open a table. Close the app fully and try again.", "টেবিল খোলা গেল না। অ্যাপ পুরো বন্ধ করে আবার চেষ্টা করো।"));
+      cantOpen();
       setBusy(null);
     }
   };
@@ -199,6 +253,35 @@ function Finder({ notice, onAct }: { notice: string | null; onAct: () => void })
           <Ionicons name="information-circle-outline" size={18} color={palette.rubySoft} />
           <RText variant="bodySmall" style={{ flex: 1 }}>{error ?? notice}</RText>
         </GlassPanel>
+      )}
+
+      {last && (
+        <Rise>
+          <GlassPanel radius={radius.xl} borderColor={palette.gold500} style={styles.panel}>
+            <Caps color={palette.gold300}>{t("You were in a game", "তুমি একটা খেলায় ছিলে")}</Caps>
+            <RText variant="bodySmall" color={palette.textSoft}>
+              {t(`Your seat at ${last.hostName}'s table is kept.`, `${last.hostName}-এর টেবিলে তোমার জায়গা রাখা আছে।`)}
+            </RText>
+            <RoyalButton label={t("Get back in", "খেলায় ফেরো")} onPress={rejoin} loading={busy === "rejoin"} />
+          </GlassPanel>
+        </Rise>
+      )}
+
+      {saved && (
+        <Rise>
+          <GlassPanel radius={radius.xl} borderColor={palette.gold500} style={styles.panel}>
+            <Caps color={palette.gold300}>{t("Unfinished game", "অসমাপ্ত খেলা")}</Caps>
+            <RText variant="bodySmall" color={palette.textSoft}>
+              {saved.friends.length
+                ? t(`Round ${saved.round} of ${saved.rounds}, with ${saved.friends.join(", ")}`, `রাউন্ড ${saved.round} / ${saved.rounds}, সাথে ${saved.friends.join(", ")}`)
+                : t(`Round ${saved.round} of ${saved.rounds}`, `রাউন্ড ${saved.round} / ${saved.rounds}`)}
+            </RText>
+            <RoyalButton label={t("Open it again", "আবার খোলো")} onPress={reopen} loading={busy === "reopen"} />
+            <RText variant="bodySmall" color={palette.textMuted} align="center">
+              {t("Starting another game at a new table replaces this one.", "নতুন টেবিলে আরেকটা খেলা শুরু করলে এটা মুছে যাবে।")}
+            </RText>
+          </GlassPanel>
+        </Rise>
       )}
 
       <Rise>
@@ -375,8 +458,27 @@ function Waiting({ session, onLeave }: { session: SessionState; onLeave: () => v
 
       <Rise index={1}>
         <GlassPanel radius={radius.xl} style={styles.panel}>
-          <Caps color={palette.gold300}>{t("Game", "খেলা")}</Caps>
-          {host ? (
+          <Caps color={palette.gold300}>{session.playing ? t("Unfinished game", "অসমাপ্ত খেলা") : t("Game", "খেলা")}</Caps>
+          {host && session.playing ? (
+            <>
+              <RText variant="bodySmall" color={palette.textSoft}>
+                {here < members.length
+                  ? t("Wait for your friends to get back in, or continue and let bots cover for them until they do.", "বন্ধুরা ফেরা পর্যন্ত অপেক্ষা করো, অথবা চালিয়ে যাও, ওরা না ফেরা পর্যন্ত বট খেলবে।")
+                  : t("Everyone is back. The game continues where it stopped.", "সবাই ফিরে এসেছে। খেলা যেখানে থেমেছিল সেখান থেকেই চলবে।")}
+              </RText>
+              <RoyalButton label={t("Continue the game", "খেলা চালিয়ে যাও")} onPress={() => router.push(`/offline/game/${session.gameId}` as never)} />
+              <RoyalButton
+                label={t("End it and save the scores", "শেষ করো ও স্কোর রাখো")}
+                variant="ghost"
+                height={44}
+                onPress={() => {
+                  const id = session.gameId;
+                  endNearby();
+                  router.push(`/offline/results/${id}` as never);
+                }}
+              />
+            </>
+          ) : host ? (
             <>
               <View style={styles.row}>
                 <View style={{ flex: 1, gap: 7 }}>

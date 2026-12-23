@@ -1,4 +1,4 @@
-// A guest's view of the link to the host's phone, over the table.
+// How the phones around the table are connected, shown over the game.
 import React from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,9 +11,15 @@ export function NearbyBanner({ roomId }: { roomId: string }) {
   const t = useT();
   const insets = useSafeAreaInsets();
   const s = useSession();
-  if (!s || s.role !== "guest" || s.gameId !== roomId || !s.playing) return null;
+  if (!s || s.gameId !== roomId || !s.playing) return null;
+  const others = s.members.filter((m) => m.id !== s.me);
   const text =
-    s.status !== "online"
+    s.role === "host"
+      ? // One friend dropping shows on their seat. All of them at once is usually this phone's network.
+        others.length > 0 && others.every((m) => !m.online)
+        ? t("Nobody is connected. Check your hotspot or Wi-Fi.", "কেউ যুক্ত নেই। তোমার হটস্পট বা ওয়াইফাই দেখো।")
+        : null
+      : s.status !== "online"
       ? t(`Lost ${s.hostName}'s phone. Reconnecting…`, `${s.hostName}-এর ফোনের সংযোগ কেটে গেছে। আবার যুক্ত হচ্ছে…`)
       : s.paused
         ? t(`Paused: ${s.hostName} is away for a moment.`, `খেলা থেমে আছে: ${s.hostName} একটু বাইরে।`)

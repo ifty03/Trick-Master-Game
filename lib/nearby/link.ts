@@ -17,8 +17,12 @@ const SILENT_MS = 9000;
 /** A new connection must say who it is within this time. */
 const HELLO_MS = 5000;
 const RETRY_MS = 1500;
-/** How long a guest keeps trying to get back to the host. */
-const GIVE_UP_MS = 60_000;
+/** How long a guest keeps trying to get back to the host: a phone call or an app restart fits in. */
+const GIVE_UP_MS = 3 * 60_000;
+/** The first time, a phone that doesn't answer soon isn't there. */
+const FIRST_TRY_MS = 12_000;
+/** No attempt takes this long, so the app was asleep: that time doesn't count. */
+const ASLEEP_MS = 25_000;
 
 type Frame =
   | { t: "hello"; v: number; key: string; name: string }
@@ -279,9 +283,14 @@ export type GuestStatus = "connecting" | "online" | "reconnecting" | "closed" | 
 export interface GuestEvents {
   onStatus?: (status: GuestStatus, hostName: string) => void;
   onMessage?: (data: any) => void;
+  /** The host may have a new address after its Wi-Fi changed: look for it. */
+  locate?: () => Promise<string | null>;
 }
 
 export class NearbyGuest {
+  private tries = 0;
+  private triedAt = 0;
+  private everOnline = false;
   private subs: { remove: () => void }[] = [];
   private conn: number | null = null;
   private heardAt = 0;
@@ -310,7 +319,7 @@ export class NearbyGuest {
       }),
       this.native.addListener("onClose", ({ id }) => id === this.conn && this.dropped()),
     ];
-    this.lostAt = Date.now();
+    this.lostAt = this.triedAt = Date.now();
     this.pinger = setInterval(() => {
       if (this.conn === null) return;
       if (Date.now() - this.heardAt > SILENT_MS) {
@@ -327,6 +336,21 @@ export class NearbyGuest {
     return true;
   }
 
+  /** The app is on screen again: check the line at once instead of waiting. */
+  wake() {
+    if (this.done) return;
+    if (this.conn !== null) {
+      // Nobody was silent, we were asleep. A few seconds to prove the line still works.
+      this.heardAt = Math.max(this.heardAt, Date.now() - SILENT_MS + 4500);
+      this.native.send(this.conn, pack({ t: "ping" }));
+    } else if (this.retry) {
+      clearTimeout(this.retry);
+      this.retry = null;
+      this.lostAt = this.triedAt = Date.now();
+      this.open();
+    }
+  }
+
   /** Leave the table. */
   async stop() {
     if (this.conn !== null) {
@@ -337,8 +361,15 @@ export class NearbyGuest {
   }
 
   private async open() {
+    this.retry = null;
     if (this.done) return;
     try {
+      this.tries += 1;
+      if (this.everOnline && this.tries % 4 === 0) {
+        const moved = await this.events.locate?.().catch(() => null);
+        if (moved) this.host = moved;
+        if (this.done) return;
+      }
       const id = await this.native.connect(this.host, this.port, 5000);
       if (this.done) {
         this.native.close(id).catch(() => {});
@@ -359,6 +390,8 @@ export class NearbyGuest {
     if (!f) return;
     if (f.t === "welcome") {
       this.hostName = f.name;
+      this.everOnline = true;
+      this.tries = 0;
       this.set("online");
     } else if (f.t === "sorry") this.end("version");
     else if (f.t === "bye") this.end("closed");
@@ -369,7 +402,7 @@ export class NearbyGuest {
     this.conn = null;
     if (this.done) return;
     if (this.status === "online") {
-      this.lostAt = Date.now();
+      this.lostAt = this.triedAt = Date.now();
       this.set("reconnecting");
     }
     this.again();
@@ -377,7 +410,10 @@ export class NearbyGuest {
 
   private again() {
     if (this.done) return;
-    if (Date.now() - this.lostAt > GIVE_UP_MS) return this.end("lost");
+    const now = Date.now();
+    if (now - this.triedAt > ASLEEP_MS) this.lostAt += now - this.triedAt;
+    this.triedAt = now;
+    if (now - this.lostAt > (this.everOnline ? GIVE_UP_MS : FIRST_TRY_MS)) return this.end("lost");
     if (this.retry) clearTimeout(this.retry);
     this.retry = setTimeout(() => this.open(), RETRY_MS);
   }
