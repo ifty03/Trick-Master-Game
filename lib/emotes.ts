@@ -1,5 +1,5 @@
 // Quick emotes during play. Preset only (the server refuses anything else).
-import { getSocket } from "@/lib/socket";
+import { tableSocket } from "@/lib/socket";
 import type { VoiceLine } from "@/lib/voiceLines";
 
 export const EMOTES = [
@@ -17,9 +17,9 @@ export type EmoteId = (typeof EMOTES)[number]["id"];
 export const emoteOf = (id?: string) => EMOTES.find((e) => e.id === id);
 
 type Ack = { ok: boolean; reason?: string };
-export function sendEmote(emote: EmoteId): Promise<Ack> {
+export function sendEmote(emote: EmoteId, roomId?: string): Promise<Ack> {
   return new Promise((resolve) => {
-    const s = getSocket();
+    const s = tableSocket(roomId);
     if (!s?.connected) return resolve({ ok: false, reason: "Offline" });
     s.timeout(4000).emit("emote", { emote }, (err: unknown, res: Ack) => resolve(err ? { ok: false, reason: "No answer" } : res));
   });

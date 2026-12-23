@@ -1,5 +1,6 @@
 import { io, type Socket } from "socket.io-client";
 import { getApiToken, getApiUrl } from "./api";
+import { isLocalRoom, localSocket } from "./offline";
 
 /**
  * Bump when the app and server stop understanding each other. The server can
@@ -21,6 +22,11 @@ export const updateRequiredStore = {
 let socket: Socket | null = null;
 /** The signed-in player, for the personal invite channel. */
 let currentUserId: string | null = null;
+
+/** The live connection for one table: the server's, or this phone's own for offline play. */
+export function tableSocket(roomId?: string): Socket {
+  return isLocalRoom(roomId) ? (localSocket(roomId) as unknown as Socket) : getSocket();
+}
 
 export function getSocket(): Socket {
   if (!socket) {

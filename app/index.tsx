@@ -1,12 +1,12 @@
 import { useAuth } from "@clerk/expo";
 import { Redirect } from "expo-router";
-import { LogoLoading } from "@/components/royal";
+import { SignInWait } from "@/components/SignInWait";
 
 export default function Index() {
   const { isSignedIn, isLoaded } = useAuth();
 
   if (!isLoaded) {
-    return <LogoLoading />;
+    return <SignInWait />;
   }
 
   if (isSignedIn) {

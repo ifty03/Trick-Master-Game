@@ -1,4 +1,5 @@
 import { tNow } from "@/lib/i18n";
+import { localRequest, LocalError } from "@/lib/offline";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:5000";
 
@@ -60,6 +61,14 @@ export async function apiFetch<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
+  // A table on this phone (offline play) answers for itself.
+  const local = localRequest(path, options);
+  if (local) {
+    return (await local.catch((e) => {
+      throw e instanceof LocalError ? new ApiError(e.message, e.status) : e;
+    })) as T;
+  }
+
   const token = await getTokenFn();
   const headers = new Headers(options.headers);
   headers.set("Content-Type", "application/json");

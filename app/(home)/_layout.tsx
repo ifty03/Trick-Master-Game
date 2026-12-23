@@ -2,6 +2,7 @@ import { palette } from "@/theme/tokens";
 import { Redirect, Stack } from "expo-router";
 import { useAuth } from "@clerk/expo";
 import { AuthProvider } from "@/context/AuthContext";
+import { SignInWait } from "@/components/SignInWait";
 import { InviteToast } from "@/components/InviteToast";
 import { ConnectionBanner } from "@/components/ConnectionBanner";
 import { useEffect } from "react";
@@ -9,10 +10,11 @@ import { startPushListeners } from "@/lib/push";
 import { startMusic } from "@/lib/music";
 
 export default function HomeLayout() {
-  const { isSignedIn } = useAuth();
+  const { isSignedIn, isLoaded } = useAuth();
   useEffect(() => (isSignedIn ? startPushListeners() : undefined), [isSignedIn]);
   useEffect(() => (isSignedIn ? startMusic() : undefined), [isSignedIn]);
 
+  if (!isLoaded) return <SignInWait />;
   if (!isSignedIn) return <Redirect href="/(auth)/sign-in" />;
 
   return (

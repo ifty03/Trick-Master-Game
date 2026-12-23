@@ -14,7 +14,8 @@ import {
   Dimensions,
 } from "react-native";
 import { useLocalSearchParams, useRouter, useNavigation } from "expo-router";
-import { useUser } from "@clerk/expo";
+import { useMyId } from "@/hooks/useMyId";
+import { isLocalRoom } from "@/lib/offline";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -268,7 +269,9 @@ export default function GameScreen() {
   const { id, tutorial } = useLocalSearchParams<{ id: string; tutorial?: string }>();
   const router = useRouter();
   const navigation = useNavigation();
-  const { user } = useUser();
+  // An offline table runs on this phone; everything else is the same.
+  const local = isLocalRoom(id);
+  const myId = useMyId(id);
   const { isSocketReady } = useAuthContext();
   const insets = useSafeAreaInsets();
   const { isMuted: voiceMuted, setMuted: setVoiceMuted } = useVoiceSettings();
@@ -352,7 +355,7 @@ export default function GameScreen() {
   }, [turnActive, gameState?.updated_at, gameState?.turn_deadline, gameState?.current_turn_seat, turnBarAnim]);
 
 
-  const myUserId = user?.id ?? "";
+  const myUserId = myId ?? "";
 
   // Every update goes through here, one at a time, deciding against what is on
   // screen right now (shownRef), never against a state React hasn't drawn yet.
@@ -377,7 +380,7 @@ export default function GameScreen() {
 
     const prevState = shownRef.current;
     const finishedGame = () => {
-      if (nextState.phase === "finished") router.replace(`/(home)/leaderboard/${id}`);
+      if (nextState.phase === "finished") router.replace((local ? `/offline/results/${id}` : `/(home)/leaderboard/${id}`) as never);
     };
     if (!prevState) {
       showState(nextState);
@@ -713,9 +716,10 @@ export default function GameScreen() {
       say(e.voice);
     }
   }, []);
+  const roomKey = id;
   const onSendEmote = (id: EmoteId) => {
     showEmote(myUserId, id, false);
-    sendEmote(id);
+    sendEmote(id, roomKey);
   };
 
   // Host table controls: long-press a player's seat.
@@ -840,7 +844,7 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     // Save previous state for reverting in case of failure
     const prevState = gameState;
 
-    const currentUserId = user?.id ?? "";
+    const currentUserId = myUserId;
     const currentPlayer = players.find((p) => p.clerk_user_id === currentUserId);
 
     // Construct optimistic hand and trick state
@@ -918,12 +922,14 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
             style={{ alignSelf: "stretch" }}
           />
         )}
-        <RoyalButton label={t("Back to lobby", "লবিতে ফেরো")} onPress={() => router.replace("/(home)/lobby")} style={{ alignSelf: "stretch" }} />
+        <RoyalButton
+          label={local ? t("Back", "ফিরে যাও") : t("Back to lobby", "লবিতে ফেরো")}
+          onPress={() => (local ? router.dismissTo("/offline" as never) : router.replace("/(home)/lobby"))} style={{ alignSelf: "stretch" }} />
       </RoyalBackground>
     );
   }
 
-  if (loading || !isSocketReady || !gameState) {
+  if (loading || (!isSocketReady && !local) || !gameState) {
     return (
       <RoyalBackground style={{ alignItems: "center", justifyContent: "center", gap: space.lg }}>
         <Medallion size={86} glyph={<ActivityIndicator color={palette.gold200} />} />
@@ -1303,6 +1309,7 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               {hasRoast && resultsTab === "roast" ? (
                 <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false}>
                   <RoastStage
+                    roomId={id}
                     key={`roast-${gameState.current_round}`}
                     targets={roastTargets.map((uid) => {
                       const p = players.find((x) => x.clerk_user_id === uid);
@@ -1452,7 +1459,7 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                 }}
               />
             )}
-            {(hostMenuPlayer.status ?? "online") !== "left" && (
+            {!local && (hostMenuPlayer.status ?? "online") !== "left" && (
               <RoyalButton
                 label={t("Remove from the table", "টেবিল থেকে সরাও")}
                 variant="ghost"
@@ -1485,7 +1492,7 @@ Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         tone="ruby"
         icon="exit-outline"
         title={t("Leave the table?", "টেবিল ছেড়ে যাবে?")}
-        message={t(
+        message={local ? t("Your game is saved on this phone. Continue it whenever you like.", "খেলাটা এই ফোনে রাখা থাকবে। যখন খুশি আবার চালিয়ে যেতে পারবে।") : t(
           "A bot plays your seat for the rest of the game so your friends can keep playing. Your score so far is kept, but you can't come back to this game.",
           "বাকি খেলায় তোমার জায়গায় বট খেলবে, যাতে বন্ধুরা খেলা চালিয়ে যেতে পারে। এখন পর্যন্ত স্কোর থাকবে, কিন্তু এই খেলায় আর ফিরতে পারবে না।",
         )}

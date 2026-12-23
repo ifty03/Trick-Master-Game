@@ -57,6 +57,8 @@ export const voiceMutedPref = createPref<boolean>("pref.voiceMuted", false);
 export const languagePref = createPref<"en" | "bn">("pref.language", "en");
 /** The announcer's language, apart from the app's: Bangla is the default voice. */
 export const announcerLanguagePref = createPref<"en" | "bn">("pref.announcerLanguage", "bn");
+/** Your name at offline tables, where there is no account to take it from. */
+export const offlineNamePref = createPref<string>("pref.offlineName", "");
 /** How well the bots play in practice games: the last level picked. */
 export type BotLevel = "easy" | "normal" | "hard";
 export const botLevelPref = createPref<BotLevel>("pref.botLevel", "normal");

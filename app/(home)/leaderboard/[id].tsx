@@ -3,6 +3,8 @@ import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Vie
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUser } from "@clerk/expo";
+import { useMyId } from "@/hooks/useMyId";
+import { isLocalRoom } from "@/lib/offline";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
@@ -45,7 +47,9 @@ const MEDAL = {
 export default function LeaderboardScreen() {
   const t = useT();
   const [confetti, setConfetti] = useState(false);
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, past } = useLocalSearchParams<{ id: string; past?: string }>();
+  const local = isLocalRoom(id);
+  const myId = useMyId(id);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useUser();
@@ -66,7 +70,7 @@ export default function LeaderboardScreen() {
   const [startingRematch, setStartingRematch] = useState(false);
   useGameSocket("game", id, {
     onRematch: (n) => {
-      if (n.from_id !== user?.id) setRematchNote(n);
+      if (n.from_id !== myId) setRematchNote(n);
     },
   });
   const rematch = async () => {
@@ -84,7 +88,7 @@ export default function LeaderboardScreen() {
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       // A practice rematch is dealt at once; a normal one waits in the room.
-      const to = data.room.practice ? `/(home)/game/${data.room.id}` : data.created ? `/(home)/room/${data.room.id}` : `/(home)/join/${data.room.id}`;
+      const to = local ? `/offline/game/${data.room.id}` : data.room.practice ? `/(home)/game/${data.room.id}` : data.created ? `/(home)/room/${data.room.id}` : `/(home)/join/${data.room.id}`;
       router.replace(to as never);
     } catch (e) {
       Alert.alert(t("Rematch", "আবার খেলা"), e instanceof ApiError ? e.message : t("Could not start a rematch", "আবার খেলা শুরু করা গেল না"));
@@ -123,10 +127,10 @@ export default function LeaderboardScreen() {
         setAvatars(Object.fromEntries(data.players.map((p) => [p.clerk_user_id, p.avatar_url])));
         // Last-place ceremony once the podium has risen.
         const scores = Object.fromEntries(entries.map((e) => [e.clerk_user_id, e.total_score]));
-        if (data.roast_mode && lastPlace(scores).length > 0) setTimeout(() => setCeremony(true), 5400);
+        if (data.roast_mode && past !== "1" && lastPlace(scores).length > 0) setTimeout(() => setCeremony(true), 5400);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
         // Fanfare as the champion's column rises; a sad slide for last place.
-        const myRank = entries.find((e) => e.clerk_user_id === user?.id)?.rank;
+        const myRank = entries.find((e) => e.clerk_user_id === myId)?.rank;
         const last = entries.length > 1 && myRank === entries.length;
         playSound(last ? "miss" : "fanfare", { delayMs: 700 });
         if (!last) setTimeout(() => setConfetti(true), 900);
@@ -144,7 +148,7 @@ export default function LeaderboardScreen() {
     load();
   }, [id]);
 
-  const backToLobby = () => router.replace("/(home)/lobby");
+  const backToLobby = () => (local ? router.dismissTo("/offline" as never) : router.replace("/(home)/lobby"));
 
   // The ceremony lasts 12 seconds (or until closed).
   useEffect(() => {
@@ -171,8 +175,8 @@ export default function LeaderboardScreen() {
   const podium = [leaderboard[1], leaderboard[0], leaderboard[2]].filter(Boolean) as LeaderboardEntry[];
   const rest = leaderboard.slice(3);
   const lastId = leaderboard.length > 2 ? leaderboard[leaderboard.length - 1].clerk_user_id : undefined;
-  const me = leaderboard.find((e) => e.clerk_user_id === user?.id);
-  const nameOf = (uid: string) => (uid === user?.id ? "You" : leaderboard.find((e) => e.clerk_user_id === uid)?.username ?? "Someone");
+  const me = leaderboard.find((e) => e.clerk_user_id === myId);
+  const nameOf = (uid: string) => (uid === myId ? "You" : leaderboard.find((e) => e.clerk_user_id === uid)?.username ?? "Someone");
   const losers = roastMode ? lastPlace(Object.fromEntries(leaderboard.map((e) => [e.clerk_user_id, e.total_score]))) : [];
   const highlights = roastHighlights(roastStats, (uid) => leaderboard.find((e) => e.clerk_user_id === uid)?.username ?? "Someone");
   const champion = losers.map((uid) => leaderboard.find((e) => e.clerk_user_id === uid)?.username).filter(Boolean).join(" & ");
@@ -208,13 +212,13 @@ export default function LeaderboardScreen() {
               )}
             </RText>
           )}
-          {id && <RatingChangeLine roomId={String(id)} myId={user?.id} />}
+          {id && !local && <RatingChangeLine roomId={String(id)} myId={myId} />}
         </Rise>
 
         {podium.length > 0 ? (
           <View style={styles.podium}>
             {podium.map((e) => (
-              <PodiumColumn key={e.clerk_user_id} entry={e} isMe={e.clerk_user_id === user?.id} />
+              <PodiumColumn key={e.clerk_user_id} entry={e} isMe={e.clerk_user_id === myId} />
             ))}
           </View>
         ) : (
@@ -233,7 +237,7 @@ export default function LeaderboardScreen() {
                   <GlassPanel
                     radius={radius.lg}
                     borderColor={last ? "rgba(255,107,134,0.4)" : undefined}
-                    style={[styles.row, e.clerk_user_id === user?.id && styles.rowMe]}
+                    style={[styles.row, e.clerk_user_id === myId && styles.rowMe]}
                   >
                     <RText variant="number" color={palette.textMuted} style={styles.rank}>
                       {e.rank}
@@ -241,7 +245,7 @@ export default function LeaderboardScreen() {
                     <Avatar name={e.username} size={36} tone={last ? "ruby" : "gold"} />
                     <View style={{ flex: 1 }}>
                       <RText variant="label" numberOfLines={1}>
-                        {e.clerk_user_id === user?.id ? `${e.username} (you)` : e.username}
+                        {e.clerk_user_id === myId ? `${e.username} (you)` : e.username}
                       </RText>
                       {last && <Caps color={palette.rubySoft}>{t("Last place", "সবার শেষে")}</Caps>}
                     </View>
@@ -274,9 +278,9 @@ export default function LeaderboardScreen() {
             </GlassPanel>
           </Rise>
         )}
-        {leaderboard.length > 1 && (
+        {leaderboard.length > 1 && !local && (
           <Rise delay={1600}>
-            <AddFriendsCard players={leaderboard.map((e) => ({ id: e.clerk_user_id, name: e.username, avatar: avatars[e.clerk_user_id] }))} myId={user?.id} />
+            <AddFriendsCard players={leaderboard.map((e) => ({ id: e.clerk_user_id, name: e.username, avatar: avatars[e.clerk_user_id] }))} myId={myId} />
           </Rise>
         )}
       </ScrollView>
@@ -296,9 +300,10 @@ export default function LeaderboardScreen() {
           <LinearGradient colors={["rgba(18,4,10,0.6)", "rgba(58,15,29,0.97)", palette.night]} style={StyleSheet.absoluteFill} />
           <ScrollView contentContainerStyle={{ paddingTop: insets.top + space.xl, paddingBottom: insets.bottom + space.xl, paddingHorizontal: space.lg }}>
             <RoastStage
+              roomId={id}
               variant="ceremony"
               targets={losers.map((uid) => ({ id: uid, name: leaderboard.find((e) => e.clerk_user_id === uid)?.username ?? "Player", avatar: avatars[uid] }))}
-              myUserId={user?.id ?? ""}
+              myUserId={myId ?? ""}
               nameOf={nameOf}
             />
             <Pressable onPress={() => setCeremony(false)} accessibilityRole="button" style={styles.ceremonyClose}>
@@ -330,7 +335,7 @@ export default function LeaderboardScreen() {
         />
         <View style={{ flexDirection: "row", gap: space.sm }}>
           <RoyalButton label={t("Share", "শেয়ার")} variant="ghost" onPress={share} height={48} style={{ flex: 1 }} />
-          <RoyalButton label={t("Back to lobby", "লবিতে ফেরো")} variant="glass" onPress={backToLobby} height={48} style={{ flex: 1.4 }} />
+          <RoyalButton label={local ? t("Back", "ফিরে যাও") : t("Back to lobby", "লবিতে ফেরো")} variant="glass" onPress={backToLobby} height={48} style={{ flex: 1.4 }} />
         </View>
       </LinearGradient>
       {confetti && <Confetti onDone={() => setConfetti(false)} />}

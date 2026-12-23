@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
+import { AppState } from "react-native";
 import { useUser } from "@clerk/expo";
 import { getSocket, joinLobby, joinRoomChannel, leaveRoomChannel, rejoinRoomChannel } from "@/lib/socket";
+import { isLocalRoom, localSocket, watchTable } from "@/lib/offline";
 import { useAuthContext } from "@/context/AuthContext";
 
 type Handlers = {
@@ -29,8 +31,27 @@ export function useGameSocket(
     handlersRef.current = handlers;
   }, [handlers]);
 
+  // A table on this phone: its clock runs only while it is on screen.
   useEffect(() => {
-    if (!isSocketReady) return;
+    if (scope === "lobby" || !isLocalRoom(roomId)) return;
+    const socket = localSocket(roomId);
+    const onGame = (g: unknown) => handlersRef.current.onGameState?.(g);
+    socket.on("game:state", onGame);
+    const table = watchTable(roomId);
+    if (AppState.currentState !== "background") table.resume();
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active") table.resume();
+      else if (s === "background") table.pause();
+    });
+    return () => {
+      sub.remove();
+      socket.off("game:state", onGame);
+      table.pause();
+    };
+  }, [scope, roomId]);
+
+  useEffect(() => {
+    if (!isSocketReady || isLocalRoom(roomId)) return;
 
     const socket = getSocket();
 

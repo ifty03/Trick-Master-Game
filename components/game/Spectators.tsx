@@ -6,7 +6,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import Animated, { FadeInDown, FadeOut } from "react-native-reanimated";
 import { Dialog, RoyalButton, RText } from "@/components/royal";
-import { getSocket } from "@/lib/socket";
+import { tableSocket } from "@/lib/socket";
 import { emoteOf } from "@/lib/emotes";
 import { useT } from "@/lib/i18n";
 import { setSpectatorsAllowed } from "@/lib/watch";
@@ -27,7 +27,7 @@ export function useSpectators(roomId: string | undefined, seated?: boolean) {
   const [cheers, setCheers] = useState<Cheer[]>([]);
   useEffect(() => {
     if (!roomId) return;
-    const s = getSocket();
+    const s = tableSocket(roomId);
     const onCount = (e: { room_id: string; count: number }) => e.room_id === roomId && setCount(e.count);
     const onCheer = (e: { emote: string; name: string }) => {
       const em = emoteOf(e.emote);

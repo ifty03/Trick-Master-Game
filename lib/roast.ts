@@ -1,6 +1,6 @@
 // Roast moments: the preset actions and nicknames (the server only accepts these
 // ids), plus sending them. Everything here is friendly and preset: no free text.
-import { getSocket } from "@/lib/socket";
+import { tableSocket } from "@/lib/socket";
 import type { SoundName } from "@/lib/sound";
 
 export type RoastAction = "slap" | "punch" | "chappal" | "tomato" | "egg";
@@ -53,16 +53,16 @@ export function lastPlace(scores: Record<string, number>): string[] {
 }
 
 type Ack = { ok: boolean; reason?: string };
-const emit = (event: string, payload: unknown) =>
+const emit = (event: string, payload: unknown, roomId?: string) =>
   new Promise<Ack>((resolve) => {
-    const s = getSocket();
+    const s = tableSocket(roomId);
     if (!s.connected) return resolve({ ok: false, reason: "Offline" });
     s.timeout(4000).emit(event, payload, (err: unknown, res: Ack) => resolve(err ? { ok: false, reason: "No answer" } : res));
   });
 
-export const sendHit = (targetId: string, type: RoastAction) => emit("roast:hit", { targetId, type });
-export const sendNickname = (targetId: string, nickname: string) => emit("roast:nickname", { targetId, nickname });
-export const sendRevenge = () => emit("roast:revenge", {});
+export const sendHit = (targetId: string, type: RoastAction, roomId?: string) => emit("roast:hit", { targetId, type }, roomId);
+export const sendNickname = (targetId: string, nickname: string, roomId?: string) => emit("roast:nickname", { targetId, nickname }, roomId);
+export const sendRevenge = (roomId?: string) => emit("roast:revenge", {}, roomId);
 
 /** "Most slapped: Karim, 143 times" from the hit counts. */
 export function roastHighlights(stats: Record<string, Record<string, number>> | undefined, nameOf: (id: string) => string) {

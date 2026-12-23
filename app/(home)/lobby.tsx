@@ -379,6 +379,13 @@ export default function LobbyScreen() {
             onPress={() => setShowPractice(true)}
             icon={<Ionicons name="hardware-chip-outline" size={15} color={palette.gold200} />}
           />
+          <RoyalButton
+            label={t("Play offline", "ইন্টারনেট ছাড়া খেলো")}
+            variant="glass"
+            height={44}
+            onPress={() => router.push("/offline" as never)}
+            icon={<Ionicons name="airplane-outline" size={15} color={palette.gold200} />}
+          />
           <View style={styles.codeRow}>
             <View style={styles.codeField}>
               <Ionicons name="key-outline" size={16} color={palette.textMuted} />

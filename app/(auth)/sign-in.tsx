@@ -266,6 +266,13 @@ export default function SignInScreen() {
         onPress={onSelectAuth}
         icon={<Ionicons name="logo-google" size={16} color={palette.gold300} />}
       />
+      <RoyalButton
+        label={t("Play offline with bots", "ইন্টারনেট ছাড়া বটের সাথে খেলো")}
+        variant="glass"
+        height={44}
+        onPress={() => router.push("/offline" as never)}
+        icon={<Ionicons name="airplane-outline" size={15} color={palette.gold200} />}
+      />
     </AuthShell>
   );
 }

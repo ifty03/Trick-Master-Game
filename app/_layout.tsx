@@ -1,7 +1,7 @@
 import { palette } from "@/theme/tokens";
 import { useFonts } from "expo-font";
 import { appFonts } from "@/theme/fonts";
-import { ClerkProvider, useAuth } from "@clerk/expo";
+import { ClerkProvider } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import { Redirect, Stack, usePathname } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -11,7 +11,6 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Opening } from "@/components/Opening";
-import { LogoLoading } from "@/components/royal";
 import { UpdateGate } from "@/components/UpdateGate";
 import { installCrashReporting, reportError, setCrashScreen } from "@/lib/crashReport";
 
@@ -24,24 +23,19 @@ const publishableKey =
   "";
 
 function RootLayoutNav() {
-  const { isLoaded } = useAuth();
   const pathname = usePathname();
-  // The dev-only design gallery doesn't need sign-in (and web has no secure storage).
-  const skipAuthWait = __DEV__ && pathname === "/design-preview";
 
   useEffect(() => {
     setCrashScreen(pathname);
   }, [pathname]);
 
-  if (!isLoaded && !skipAuthWait) {
-    return <LogoLoading />;
-  }
-
+  // Screens that need an account wait for sign-in themselves; offline play never does.
   return (
     <Stack screenOptions={{ headerShown: false, animation: "fade_from_bottom", contentStyle: { backgroundColor: palette.night } }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="(auth)" />
       <Stack.Screen name="(home)" />
+      <Stack.Screen name="offline" />
     </Stack>
   );
 }

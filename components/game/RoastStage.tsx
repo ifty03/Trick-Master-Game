@@ -22,7 +22,7 @@ import Animated, {
 import { Avatar, Caps, GoldText, RText, Sheet, Stamp, useReducedMotion } from "@/components/royal";
 import { colors, fonts, palette, radius, space } from "@/theme/tokens";
 import { tNow, useT } from "@/lib/i18n";
-import { getSocket } from "@/lib/socket";
+import { tableSocket } from "@/lib/socket";
 import { playSound } from "@/lib/sound";
 import { say } from "@/lib/voiceHelper";
 import {
@@ -43,6 +43,8 @@ export interface RoastTarget {
 }
 
 export interface RoastStageProps {
+  /** The table this happens at. */
+  roomId?: string;
   targets: RoastTarget[];
   myUserId: string;
   /** Names of everyone at the table, for the hit feed. */
@@ -60,6 +62,7 @@ const SEND_GAP_MS = 125; // matches the server's 8 hits per second
 const SPLAT_LIMIT = 7;
 
 export function RoastStage({
+  roomId,
   targets,
   myUserId,
   nameOf,
@@ -135,7 +138,7 @@ export function RoastStage({
       }, 900);
       return () => clearInterval(t);
     }
-    const s = getSocket();
+    const s = tableSocket(roomId);
     const onHit = (e: { from_id: string; target_id: string; type: RoastAction }) => land(e.target_id, e.type, nameOf(e.from_id));
     const onNick = (e: { from_id: string; target_id: string; nickname: string }) => {
       setLocalNicks((m) => ({ ...m, [e.target_id]: e.nickname }));
@@ -182,7 +185,7 @@ export function RoastStage({
     if (comboTimer.current) clearTimeout(comboTimer.current);
     comboTimer.current = setTimeout(() => setCombo(0), 1300);
     if (!demo) {
-      sendHit(selected, type).then((res) => {
+      sendHit(selected, type, roomId).then((res) => {
         if (!res.ok && res.reason === "Roast mode is off") setNotice(tNow("The host turned roasting off.", "হোস্ট রোস্ট বন্ধ করে দিয়েছে।"));
       });
     }
@@ -195,7 +198,7 @@ export function RoastStage({
     playSound("seal");
     const n = nicknameOf(id);
     if (n) say("nicknameGiven", { nick: n.label });
-    if (!demo) sendNickname(selected, id);
+    if (!demo) sendNickname(selected, id, roomId);
   };
 
   const swearRevenge = () => {
@@ -205,7 +208,7 @@ export function RoastStage({
       setBanner("😤 You swear revenge next round!");
       say("revenge");
       setTimeout(() => setBanner(null), 2600);
-    } else sendRevenge();
+    } else sendRevenge(roomId);
   };
 
   const size = targets.length === 1 ? (big ? 128 : 116) : targets.length === 2 ? 96 : 72;

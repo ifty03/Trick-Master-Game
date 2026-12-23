@@ -42,13 +42,18 @@ export function duckMusic(ms = 1800) {
 /** True when the app has a real music track (otherwise the Music switch is hidden). */
 export const HAS_MUSIC = MUSIC_FILE != null;
 
+/** Screens that want music right now: it stops when the last one closes. */
+let wanted = 0;
+
 export function startMusic(): () => void {
+  wanted += 1;
   update();
   const offPref = musicPref.subscribe(() => update());
   const sub = AppState.addEventListener("change", update);
   return () => {
     offPref();
     sub.remove();
-    player?.pause();
+    wanted -= 1;
+    if (wanted === 0) player?.pause();
   };
 }

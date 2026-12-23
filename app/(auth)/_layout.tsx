@@ -1,11 +1,14 @@
 import { palette } from "@/theme/tokens";
 import { Redirect, Stack } from "expo-router";
 import { useAuth } from "@clerk/expo";
+import { SignInWait } from "@/components/SignInWait";
 
 export default function AuthLayout() {
   const { isSignedIn, isLoaded } = useAuth();
 
-  if (isLoaded && isSignedIn) {
+  if (!isLoaded) return <SignInWait />;
+
+  if (isSignedIn) {
     return <Redirect href="/(home)/lobby" />;
   }
 
