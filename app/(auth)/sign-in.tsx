@@ -267,7 +267,7 @@ export default function SignInScreen() {
         icon={<Ionicons name="logo-google" size={16} color={palette.gold300} />}
       />
       <RoyalButton
-        label={t("Play offline with bots", "ইন্টারনেট ছাড়া বটের সাথে খেলো")}
+        label={t("Play offline", "ইন্টারনেট ছাড়া খেলো")}
         variant="glass"
         height={44}
         onPress={() => router.push("/offline" as never)}

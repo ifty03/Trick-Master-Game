@@ -155,19 +155,24 @@ export default function OfflineScreen() {
 
         {history.length > 0 && (
           <Rise index={2} style={{ gap: space.sm }}>
-            <Caps color={palette.gold300}>{t("Past offline games", "আগের অফলাইন খেলা")}</Caps>
+            <Caps color={palette.gold300}>{t("Offline games on this phone", "এই ফোনের অফলাইন খেলা")}</Caps>
             {history.map((h) => {
               const mine = h.state.scores[localMe(h.id)] ?? 0;
               // Same order as the results page, ties included.
               const order = [...h.players].sort((a, b) => (h.state.scores[b.clerk_user_id] ?? 0) - (h.state.scores[a.clerk_user_id] ?? 0));
               const rank = 1 + order.findIndex((p) => p.clerk_user_id === localMe(h.id));
+              const friends = h.players.filter((p) => p.clerk_user_id !== localMe(h.id) && !p.clerk_user_id.startsWith("bot:")).map((p) => p.username);
+              const bots = h.players.filter((p) => p.clerk_user_id.startsWith("bot:")).length;
+              const against = [...friends, ...(bots ? [t(bots === 1 ? "1 bot" : `${bots} bots`, `${bots} বট`)] : [])].join(", ");
               return (
                 <Pressable key={h.id} accessibilityRole="button" onPress={() => router.push(`/offline/results/${h.id}?past=1` as never)}>
                   <GlassPanel radius={radius.lg} style={styles.past}>
                     <Ionicons name={rank === 1 ? "trophy" : "trophy-outline"} size={18} color={rank === 1 ? palette.gold300 : palette.textMuted} />
                     <View style={{ flex: 1 }}>
                       <RText variant="label">{t(`Place ${rank} of ${h.players.length}`, `${h.players.length} জনে ${rank} নম্বর`)}</RText>
-                      <RText variant="bodySmall" color={palette.textMuted}>{new Date(h.finishedAt).toLocaleDateString()}</RText>
+                      <RText variant="bodySmall" color={palette.textMuted} numberOfLines={2}>
+                        {`${new Date(h.finishedAt).toLocaleDateString()} · ${against}`}
+                      </RText>
                     </View>
                     <RText variant="number" color={palette.gold200}>{mine.toLocaleString()}</RText>
                   </GlassPanel>

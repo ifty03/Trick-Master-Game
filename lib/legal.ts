@@ -31,8 +31,8 @@ export const PRIVACY: LegalSection[] = [
   {
     title: ["What other players see", "অন্য খেলোয়াড়েরা কী দেখে"],
     body: [
-      "Your username and picture, your bids and scores at tables you play, and your name in the results of games you played. They never see your email, and nobody sees your cards until you play them.",
-      "তোমার ইউজারনেম ও ছবি, যে টেবিলে খেলো সেখানে তোমার ডাক ও স্কোর, আর তোমার খেলা গেমের ফলাফলে তোমার নাম। তোমার ইমেইল কেউ দেখে না, আর কার্ড না খেলা পর্যন্ত কেউ তোমার কার্ড দেখে না।",
+      "Your username and picture, your bids and scores at tables you play, and your name in the results of games you played. In a game with friends nearby, the name you type goes only to the phones at that table, not to our servers. They never see your email, and nobody sees your cards until you play them.",
+      "তোমার ইউজারনেম ও ছবি, যে টেবিলে খেলো সেখানে তোমার ডাক ও স্কোর, আর তোমার খেলা গেমের ফলাফলে তোমার নাম। পাশের বন্ধুদের সাথে খেললে তোমার লেখা নাম শুধু ওই টেবিলের ফোনগুলোতে যায়, আমাদের সার্ভারে না। তোমার ইমেইল কেউ দেখে না, আর কার্ড না খেলা পর্যন্ত কেউ তোমার কার্ড দেখে না।",
     ],
   },
   {

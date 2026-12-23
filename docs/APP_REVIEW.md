@@ -47,6 +47,15 @@ Or create an account with email, Google or Sign in with Apple.
 
 To play alone: Lobby → Practice → choose bots → Start. Games are dealt at once.
 
+To play without an account or internet: sign-in screen → Play offline. This starts
+a game against bots on the phone itself.
+
+Local Network permission: Play offline → Play with friends nearby connects phones on
+the same Wi-Fi or hotspot, so friends sitting together can play with no internet.
+It is asked for only there, and nothing leaves the phones. To test it, use two
+devices on one Wi-Fi: tap "Open a table" on one and "Find a friend's table" on the
+other. With one device: Open a table → add a bot → Start the game.
+
 Safety (Guideline 1.2): usernames and table names are filtered on the server.
 Report or block: Lobby → "⋯" on a table; in a game → Standings → flag next to a
 player; waiting room → long-press a player. Blocked players: Settings → Blocked players.

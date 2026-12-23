@@ -9,6 +9,7 @@ import { useKeepAwake } from "expo-keep-awake";
 import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BotLevelPicker } from "@/components/BotLevelPicker";
+import { NearbyHelp } from "@/components/NearbyHelp";
 import { Avatar, Caps, Dialog, Field, GlassPanel, IconButton, Rise, RoyalBackground, RoyalButton, RText, ScreenHeader, Stepper, Toggle } from "@/components/royal";
 import { useT } from "@/lib/i18n";
 import { localAddresses, NEARBY_VERSION, type TableAd } from "@/lib/nearby/link";
@@ -35,6 +36,7 @@ import {
   type TableInfo,
 } from "@/lib/nearby/session";
 import { MAX_PLAYERS } from "@/lib/offline/table";
+import { say } from "@/lib/offline/say";
 import { offlineNamePref, usePref } from "@/lib/prefs";
 import { palette, radius, space } from "@/theme/tokens";
 
@@ -45,6 +47,7 @@ export default function NearbyScreen() {
   const insets = useSafeAreaInsets();
   const session = useSession();
   const [asking, setAsking] = useState(false);
+  const [help, setHelp] = useState(false);
   const [notice, setNotice] = useState<EndReason | null>(null);
   const open = !!session;
 
@@ -94,6 +97,7 @@ export default function NearbyScreen() {
           eyebrow={t("No internet needed", "ইন্টারনেট লাগবে না")}
           title={session?.hostName ? t(`${session.hostName}'s table`, `${session.hostName}-এর টেবিল`) : t("Friends nearby", "পাশের বন্ধুরা")}
           onBack={back}
+          right={<IconButton icon="help" label={t("How to play nearby", "পাশাপাশি খেলার নিয়ম")} onPress={() => setHelp(true)} />}
         />
         {!nearbyNative ? (
           <GlassPanel radius={radius.xl} style={styles.panel}>
@@ -104,9 +108,11 @@ export default function NearbyScreen() {
         ) : session ? (
           <Waiting session={session} onLeave={() => setAsking(true)} />
         ) : (
-          <Finder notice={notice ? notices[notice] : null} onAct={() => setNotice(null)} />
+          <Finder notice={notice ? notices[notice] : null} onAct={() => setNotice(null)} onHelp={() => setHelp(true)} />
         )}
       </ScrollView>
+
+      <NearbyHelp visible={help} onClose={() => setHelp(false)} />
 
       <Dialog
         visible={asking && open}
@@ -141,7 +147,7 @@ export default function NearbyScreen() {
 }
 
 /** Not at a table yet: open one, or look for a friend's. */
-function Finder({ notice, onAct }: { notice: string | null; onAct: () => void }) {
+function Finder({ notice, onAct, onHelp }: { notice: string | null; onAct: () => void; onHelp: () => void }) {
   const t = useT();
   const { user } = useUser();
   const [name, setName] = usePref(offlineNamePref);
@@ -289,8 +295,8 @@ function Finder({ notice, onAct }: { notice: string | null; onAct: () => void })
           <Caps color={palette.gold300}>{t("1. Get on the same network", "১. একই নেটওয়ার্কে আসো")}</Caps>
           <RText variant="bodySmall" color={palette.textSoft}>
             {t(
-              "Everyone joins the same Wi-Fi, or one of you turns on their hotspot and the others connect to it. It works without internet and uses no data.",
-              "সবাই একই ওয়াইফাইতে যুক্ত হও, অথবা একজন হটস্পট চালু করো আর বাকিরা তাতে যুক্ত হও। ইন্টারনেট ছাড়াই চলে, ডেটা খরচ হয় না।",
+              "Everyone joins the same Wi-Fi, or one of you turns on their hotspot and the others connect to it. It works without internet, and the game uses no data.",
+              "সবাই একই ওয়াইফাইতে যুক্ত হও, অথবা একজন হটস্পট চালু করো আর বাকিরা তাতে যুক্ত হও। ইন্টারনেট ছাড়াই চলে, খেলায় কোনো ডেটা লাগে না।",
             )}
           </RText>
           {!connected && (
@@ -346,12 +352,15 @@ function Finder({ notice, onAct }: { notice: string | null; onAct: () => void })
             );
           })}
           {found?.length === 0 && (
-            <RText variant="bodySmall" color={palette.textMuted}>
-              {t(
-                "No table found. Check that your friend has opened one and that you are on the same network. On iPhone, allow Local Network for this app in Settings.",
-                "কোনো টেবিল পাওয়া যায়নি। বন্ধু টেবিল খুলেছে কি না আর তোমরা একই নেটওয়ার্কে আছো কি না দেখো। আইফোনে Settings থেকে এই অ্যাপের Local Network চালু করো।",
-              )}
-            </RText>
+            <>
+              <RText variant="bodySmall" color={palette.textMuted}>
+                {t(
+                  "No table found. Check that your friend has opened one and that you are on the same network.",
+                  "কোনো টেবিল পাওয়া যায়নি। বন্ধু টেবিল খুলেছে কি না আর তোমরা একই নেটওয়ার্কে আছো কি না দেখো।",
+                )}
+              </RText>
+              <RoyalButton label={t("What can I try?", "কী করতে পারি?")} variant="glass" height={42} onPress={onHelp} />
+            </>
           )}
           {typing ? (
             <>
@@ -413,7 +422,7 @@ function Waiting({ session, onLeave }: { session: SessionState; onLeave: () => v
     try {
       router.push(`/offline/game/${startNearby()}` as never);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(say(e instanceof Error ? e.message : String(e)));
     }
   };
   const maxBots = Math.max(0, Math.min(5, MAX_PLAYERS - members.length));

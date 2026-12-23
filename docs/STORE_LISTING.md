@@ -21,7 +21,8 @@ Ready to paste into Google Play and the App Store. The pitch: **a card game that
 > ⚔️ **Challenges:** call out a friend for a one-on-one duel. Decline and you're the 🐔 for the night.
 > 🩴 **Roast mode:** slaps, chappals and funny nicknames for whoever misses their bid.
 > 🎓 **Guided first game:** learn in minutes against friendly bots.
-> 🤖 **Practice anytime:** play bots when your friends are offline.
+> 🤖 **Practice anytime:** play bots, even with no internet.
+> 📶 **Friends beside you:** play together over one Wi-Fi or hotspot, no internet needed.
 > 🇧🇩 **English and বাংলা.**
 >
 > 2 to 10 players. Free. Made for adda nights, family evenings and friends who love to win.

@@ -1,5 +1,6 @@
 import { tNow } from "@/lib/i18n";
 import { localRequest, LocalError } from "@/lib/offline";
+import { say } from "@/lib/offline/say";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:5000";
 
@@ -65,7 +66,7 @@ export async function apiFetch<T>(
   const local = localRequest(path, options);
   if (local) {
     return (await local.catch((e) => {
-      throw e instanceof LocalError ? new ApiError(e.message, e.status) : e;
+      throw e instanceof LocalError ? new ApiError(say(e.message), e.status) : e;
     })) as T;
   }
 
